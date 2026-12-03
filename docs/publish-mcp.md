@@ -6,9 +6,7 @@ The SDK kit gets a game **running** on the platform SDK. This document covers th
 The MCP server wraps the developer console workflow end to end:
 create a draft → upload build + covers → pass the self-test gate → submit for review.
 
-> Pre-release endpoint: `https://www.jogospre.com/api/mcp`
-> The production endpoint is served from the production developer host; confirm the host before you
-> hard-code it anywhere.
+> Production endpoint: `https://www.jogos.com/api/mcp`
 
 ---
 
@@ -20,8 +18,8 @@ public client, dynamic client registration).
 ```json
 {
   "mcpServers": {
-    "jogosPre": {
-      "url": "https://www.jogospre.com/api/mcp"
+    "jogos": {
+      "url": "https://www.jogos.com/api/mcp"
     }
   }
 }
@@ -29,7 +27,7 @@ public client, dynamic client registration).
 
 | Client | How |
 |---|---|
-| Claude Code | `claude mcp add --transport http --scope user jogosPre https://www.jogospre.com/api/mcp` then `/mcp` → Authenticate |
+| Claude Code | `claude mcp add --transport http --scope user jogos https://www.jogos.com/api/mcp` then `/mcp` → Authenticate |
 | Trae / Cursor / VS Code | add the JSON above, then click Authorize in the MCP panel |
 | Raw HTTP | `POST` JSON-RPC with `Authorization: Bearer <access_token>` |
 
@@ -39,16 +37,16 @@ Scopes: `games:read`, `games:write`, `games:publish`.
 
 | URL | Status |
 |---|---|
-| `https://www.jogospre.com/api/.well-known/oauth-protected-resource` | 200 JSON |
-| `https://www.jogospre.com/api/.well-known/oauth-authorization-server` | 200 JSON |
-| `https://www.jogospre.com/api/mcp/oauth/authorize` | 200 login page |
-| `https://www.jogospre.com/api/mcp/oauth/token` | token endpoint |
-| `https://www.jogospre.com/api/mcp/oauth/register` | dynamic client registration (201) |
+| `https://www.jogos.com/api/.well-known/oauth-protected-resource` | 200 JSON |
+| `https://www.jogos.com/api/.well-known/oauth-authorization-server` | 200 JSON |
+| `https://www.jogos.com/api/mcp/oauth/authorize` | 200 login page |
+| `https://www.jogos.com/api/mcp/oauth/token` | token endpoint |
+| `https://www.jogos.com/api/mcp/oauth/register` | dynamic client registration (201) |
 
 ### Connection pitfalls
 
 1. **Root-level `.well-known` is redirected.**
-   `GET https://www.jogospre.com/.well-known/oauth-protected-resource` returns
+   `GET https://www.jogos.com/.well-known/oauth-protected-resource` returns
    `301 → /en/.well-known/oauth-protected-resource`, which serves the SPA **HTML** instead of JSON.
    Clients that derive the discovery URL from the origin instead of reading the
    `WWW-Authenticate: resource_metadata="..."` header fail and keep reporting `Unauthorized`
@@ -67,23 +65,27 @@ Scopes: `games:read`, `games:write`, `games:publish`.
 | `get_game` | games:read | Latest version summary of one game |
 | `get_publish_status` | games:read | Review/listing status **plus the self-test gate (`qa`)** |
 | `create_game` | games:write | Create a **free** draft game (does not enter review) |
-| `upload_game_package` | games:write | Request a one-time upload URL for a `.zip` build |
-| `upload_cover` | games:write | Upload cover images, or request a one-time upload URL |
+| `upload_cover` | games:write | Upload covers (base64) or return a one-time upload URL |
+| `upload_video` | games:write | Upload the promo mp4 (base64) or return a one-time upload URL |
+| `save_game_settings` | games:write | Step 2: platform / engine / version / progress / compression |
+| `upload_game_package` | games:write | Request a **chunked** upload for a `.zip` build |
 | `save_version` | games:write | Write an already-hosted build URL onto the latest version |
 | `publish_game` | games:publish | Submit the latest version into the existing review flow |
 
-`create_game` required fields: `gameName`, `description`, `categoryId`, `gamePlayId`,
-`gameArtId`, `graphicsDimensionId`, `coverImage`, `tagIds`.
-Optional: `engineType`, `gameFileUrl`, `versionInfo`.
+`create_game` required fields: `gameName`, `description`, `gamePlay`, `faqs`, `categoryId`,
+`gamePlayId`, `gameArtId`, `graphicsDimensionId`, `coverImage`, `gameVideoUrl`, `tagIds`.
+Optional: `genderCodes`, `gameMonentization`, `deductionRatio`.
 
 Rules enforced by the server:
 
 - English game names may only contain letters, digits, spaces and hyphens.
-- Games created over MCP are always free (`gameMonentization = 1`).
-- **Version numbers are fixed at `1.0.0`.** Always pass `versionInfo: "1.0.0"`; MCP only prepares the
-  draft. The real version bump happens in the developer console at submission time, not over MCP.
+- Games created over MCP default to free (`gameMonentization = 1`); buy-out uses `2` plus `deductionRatio`.
+- **Version numbers are set in `save_game_settings`.** Always pass `"V1.0.0"` (format `V1.0.1`); MCP only
+  prepares the draft. The real version bump happens in the developer console at submission time.
+- `create_game` is **step 1 only**: it creates a draft and never enters review. Platform/engine/version
+  are written in **step 2** by `save_game_settings`.
 - `publish_game` does **not** put the game live; it only enters review.
-- Never put file bytes into tool arguments — both upload tools return a URL and the file is sent to it.
+- Never put file bytes into tool arguments — the upload tools return a URL and the bytes are POSTed there.
 
 ---
 
@@ -92,21 +94,28 @@ Rules enforced by the server:
 ```text
 get_guidelines            → read the rules once
 list_catalog              → resolve the five ID fields
-upload_cover              → ticket → POST images → coverImage string
-create_game               → draft (free, no review)
-upload_game_package       → ticket → POST the .zip
-get_game                  → wait until gameFileUrl is a real path (not "uploading")
+upload_cover              → landscape 1920x1080 + square 800x800 → coverImage string
+upload_video              → promo mp4 (≤50MB) → gameVideoUrl string
+create_game               → step 1 draft (free, no review)
+save_game_settings        → step 2 platform / engine / version / progress
+upload_game_package       → chunked upload: partUrl × N → completeUrl
+get_game                  → wait until gameFileUrl is a real path and errorCode = 548
 get_publish_status        → qa.checks must all pass
 publish_game              → submit for review
 get_publish_status        → poll until approved / rejected
 ```
 
+The console flow is **two steps**: `create_game` only writes step 1 (name, description, art, covers,
+video); platform/engine/version belong to step 2 (`save_game_settings`). Skipping step 2 leaves
+`publish_game` blocked.
+
 `save_version` only exists for builds already hosted elsewhere: if you upload through
 `upload_game_package`, the server records the file itself and you can skip it.
 
-### 3.1 Upload covers
+### 3.1 Upload covers and the promo video
 
-Two ways to use `upload_cover`:
+`upload_cover` must receive **both** a landscape `1920x1080` and a square `800x800` image; each
+≤ 2MB, `jpg` / `jpeg` / `png` only, order is landscape first, then square.
 
 ```jsonc
 // A. Direct: base64 payloads, saved immediately, returns the coverImage string
@@ -120,7 +129,7 @@ Ticket response (verified):
 
 ```json
 {
-  "uploadUrl": "https://www.jogospre.com/api/mcp/upload/ticket/<token>",
+  "uploadUrl": "https://www.jogos.com/api/mcp/upload/ticket/<token>",
   "method": "POST",
   "field": "file",
   "contentType": "multipart/form-data",
@@ -130,37 +139,48 @@ Ticket response (verified):
     "maxBytes": 2097152,
     "maxCount": 5,
     "types": ["jpg", "jpeg", "png"],
-    "landscape": "1280x720 16:9 minimum",
-    "square": "444x444 minimum"
+    "landscape": "1920x1080",
+    "square": "800x800"
   },
   "message": "..."
 }
 ```
 
-Hard limits: ≤ 2MB per image, ≤ 5 images per call, `jpg` / `jpeg` / `png` only. Landscape must be
-**16:9 and at least 1280×720**; square must be at least 444×444. **At least one landscape image is
-required** when writing the cover back to a game.
+`upload_video` mirrors it: mp4 only, ≤ 50MB, returns `gameVideoUrl` (or a ticket when no `dataBase64`
+is passed). Spread `dataBase64` into 8MB-or-smaller request bodies is not required — a single JSON-RPC
+call is fine under 50MB, but prefer the ticket URL for large files.
 
-### 3.2 Upload the build
+### 3.2 Upload the build (chunked)
 
 ```json
-{ "gameId": 10064, "fileName": "coin-rush.zip", "size": 15728640 }
+{ "gameId": 10064, "fileName": "coin-rush.zip", "size": 15728640,
+  "engineType": "Cocos", "supportedPlatforms": ["Desktop", "Mobile"] }
 ```
 
-The tool returns a one-time upload URL; then
+The tool returns `chunkSize` (4MB), `partUrl` and `completeUrl`. Upload **each slice** of the zip to
+`partUrl` (part index in the query/body as returned), then POST `completeUrl`.
 
-```bash
-curl -X POST "<uploadUrl>" -F "file=@coin-rush.zip"
-```
-
-- Upload a **`.zip`** only, in the multipart field `file`.
+- Upload a **`.zip`** only.
 - The per-package limit matches the console `ZIP_FILE_SIZE_LIMIT`, default **500MB**.
-- The ticket expires; request a new one instead of retrying an expired URL.
+- Pass `engineType` and `supportedPlatforms` when settings were not saved yet (step 2 skipped).
 - While the server processes the archive, `get_game().gameFileUrl` returns the literal string
   `uploading`. Poll until it becomes a real path, then run the self-test.
 - **`errorCode` is misleadingly named.** `"548"` means the package was processed **successfully**;
   do not treat it as a failure. Any other value is a real problem. Newer builds also return
   `errorCodeText` with a human-readable explanation of the current code.
+
+### 3.3 Save the settings (step 2)
+
+```json
+{ "gameId": 10064, "supportedPlatforms": ["Desktop", "Mobile", "Tablet"],
+  "engineType": "Cocos", "version": "V1.0.0", "progressSetting": 1,
+  "compressionType": "BROTLI", "cachePosition": "localStorage" }
+```
+
+- `supportedPlatforms`: `Desktop` / `Mobile` / `Tablet`.
+- `engineType`: `Unity` / `Cocos` / `HTML5` / `Flash`.
+- `version`: `V1.0.1` format. Over MCP use `V1.0.0`; the console bumps it at submission.
+- Defaults: `compressionType = BROTLI`; `cachePosition` = `indexedDB` for Unity, `localStorage` for Cocos.
 
 Example `create_game` payload (IDs from `list_catalog`; the catalog changes, always read it live):
 
@@ -168,14 +188,17 @@ Example `create_game` payload (IDs from `list_catalog`; the catalog changes, alw
 {
   "gameName": "Coin Rush",
   "description": "Collect coins, dodge bombs, beat the clock.",
+  "gamePlay": "Arcade runner with coin pickups and bomb avoidance.",
+  "faqs": [{ "question": "How do I play?", "answer": "Use the arrow keys to move." }],
   "categoryId": 88,
   "gamePlayId": 16,
   "gameArtId": 40,
   "graphicsDimensionId": 26,
-  "coverImage": "<name>.jpg,<name>.jpg",
+  "coverImage": "<landscape>.jpg,<square>.jpg",
+  "gameVideoUrl": "<from upload_video>.mp4",
   "tagIds": [11, 12],
-  "engineType": "cocos",
-  "versionInfo": "1.0.0"
+  "genderCodes": ["other"],
+  "gameMonentization": 1
 }
 ```
 
@@ -215,10 +238,10 @@ returned by `list_games` or by `upload_cover` (for example `ee5619a97862.jpg,51d
 Text fields (`standard`, `name`, `how`, `versionStatusText`, `gameStatusText`) are localized by the
 server, so branch on `code` and `passed`, never on the strings.
 
-Key-pad configuration is **not** a submission condition. `SAVE_SDK` is bound to the current version,
-and over MCP that version is always `1.0.0` — run the self-test against `1.0.0`. The version number is
-bumped in the developer console when the game is submitted, so do not try to pass a higher version
-through MCP.
+Key-pad configuration is **not** a submission condition. `SAVE_SDK` is bound to the current version
+written by `save_game_settings`, and over MCP that version is `V1.0.0` — run the self-test against
+`V1.0.0`. The version number is bumped in the developer console when the game is submitted, so do not
+try to pass a higher version through MCP.
 
 ---
 

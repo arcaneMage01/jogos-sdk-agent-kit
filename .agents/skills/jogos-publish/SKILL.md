@@ -1,6 +1,6 @@
 ---
 name: jogos-publish
-description: Publish a finished build to the Jogos store through the Jogos MCP server - create a draft, upload the zip and covers, clear the self-test gate, submit for review and read status. Use when the task mentions publishing/uploading/submitting a game to Jogos, creating a game entry, setting category/art/tags, uploading a package or cover, GAME_VERSION_QA_ERROR, or connecting the https://www.jogospre.com/api/mcp endpoint. In-game SDK integration is covered by jogos-sdk-core.
+description: Publish a finished build to the Jogos store through the Jogos MCP server - create a draft, upload the zip and covers, clear the self-test gate, submit for review and read status. Use when the task mentions publishing/uploading/submitting a game to Jogos, creating a game entry, setting category/art/tags, uploading a package or cover, GAME_VERSION_QA_ERROR, or connecting the https://www.jogos.com/api/mcp endpoint. In-game SDK integration is covered by jogos-sdk-core.
 ---
 
 # Publish a game through the Jogos MCP server
@@ -9,7 +9,7 @@ This skill covers **store publishing only**. For in-game SDK integration (ads, s
 read `jogos-sdk-core` first; publishing assumes the build already passes
 `tools/verify_integration.py` and `tools/jogos_test.py`.
 
-Endpoint (pre-release): `https://www.jogospre.com/api/mcp`
+Endpoint (production): `https://www.jogos.com/api/mcp`
 Auth: OAuth 2.1 authorization code + PKCE, scopes `games:read` / `games:write` / `games:publish`.
 
 Full reference, verified responses and limits: [`docs/publish-mcp.md`](../../../docs/publish-mcp.md).
@@ -19,23 +19,27 @@ Full reference, verified responses and limits: [`docs/publish-mcp.md`](../../../
 | Tool | Scope |
 |---|---|
 | `get_guidelines` / `list_catalog` / `list_games` / `get_game` / `get_publish_status` | games:read |
-| `create_game` / `upload_game_package` / `upload_cover` / `save_version` | games:write |
+| `create_game` / `upload_cover` / `upload_video` / `save_game_settings` / `upload_game_package` / `save_version` | games:write |
 | `publish_game` | games:publish |
 
 ## 0. Preconditions
 
 - The build is a web build that already loads the Jogos SDK and passes the acceptance checks.
 - You have the build as a **`.zip`** (default 500MB limit).
-- You have cover images: `jpg` / `jpeg` / `png`, ≤ 2MB each, ≤ 5 per call, **at least one landscape
-  16:9 ≥ 1280×720** (square ≥ 444×444 if you add one).
+- You have covers: `jpg` / `jpeg` / `png`, ≤ 2MB each, **one landscape 1920×1080 plus one square
+  800×800** (both required), and a promo **mp4 ≤ 50MB**.
 - The self-test gate can be satisfied: retail settings + a version-matched SDK self-test.
 
 If any of these is missing, stop and ask. Never invent a `gameFileUrl` or a `coverImage` value.
 
+The console flow is **two steps**: `create_game` writes step 1 (name, description, art, covers, video);
+`save_game_settings` writes step 2 (platform, engine, version, progress, compression). Skipping step 2
+blocks `publish_game`.
+
 ## 1. Connect once
 
 ```json
-{ "mcpServers": { "jogosPre": { "url": "https://www.jogospre.com/api/mcp" } } }
+{ "mcpServers": { "jogos": { "url": "https://www.jogos.com/api/mcp" } } }
 ```
 
 If the client loops on `Unauthorized` without a login page, the cause is the root-level
@@ -59,13 +63,15 @@ list_catalog()     → categories / gameplays / graphics / arts / tags
 
 Never invent IDs; the catalog is server-side and changes.
 
-## 3. Upload covers first
+## 3. Upload covers and the promo video
 
-Without `gameId`, the tool returns a one-time upload URL:
+Covers: **one landscape 1920×1080 + one square 800×800**, each ≤ 2MB, `jpg` / `jpeg` / `png`, landscape
+first. Without `gameId`, the tool returns a one-time upload URL:
 
 ```json
 { "uploadUrl": "<ticket>", "method": "POST", "field": "file", "expiresIn": 900,
-  "limits": { "maxBytes": 2097152, "maxCount": 5, "types": ["jpg", "jpeg", "png"] } }
+  "limits": { "maxBytes": 2097152, "maxCount": 5, "types": ["jpg", "jpeg", "png"],
+              "landscape": "1920x1080", "square": "800x800" } }
 ```
 
 ```bash
@@ -75,40 +81,56 @@ curl -X POST "<uploadUrl>" -F "file=@cover.jpg" -F "file=@square.png"
 It returns the `coverImage` string to pass to `create_game`. Alternatively pass base64 images together
 with a `gameId` and the server writes them to that draft directly.
 
+`upload_video` mirrors it for the promo **mp4 ≤ 50MB** and returns the `gameVideoUrl` value.
+
 Tickets are one-time and short-lived: request a new one instead of retrying an expired URL.
 
-## 4. Create the draft
+## 4. Create the draft (step 1)
 
 ```json
 {
   "gameName": "Coin Rush",
   "description": "Collect coins, dodge bombs, beat the clock.",
+  "gamePlay": "Arcade runner with coin pickups and bomb avoidance.",
+  "faqs": [{ "question": "How do I play?", "answer": "Use the arrow keys to move." }],
   "categoryId": 88,
   "gamePlayId": 16,
   "gameArtId": 40,
   "graphicsDimensionId": 26,
-  "coverImage": "<from upload_cover>",
+  "coverImage": "<landscape>.jpg,<square>.jpg",
+  "gameVideoUrl": "<from upload_video>.mp4",
   "tagIds": [11, 12],
-  "engineType": "cocos",
-  "versionInfo": "1.0.0"
+  "genderCodes": ["other"],
+  "gameMonentization": 1
 }
 ```
 
 - English names: letters, digits, spaces, hyphens only.
-- Created games are always free; there is no price field.
-- **Always pass `versionInfo: "1.0.0"`.** MCP only prepares the draft; the real version bump is done in
-  the developer console at submission, never over MCP.
+- Created games default to free (`gameMonentization = 1`); buy-out uses `2` plus `deductionRatio`.
 - `create_game` produces a draft (`versionStatus = -1`) and does not enter review.
+- Platform / engine / version are **not** here — they belong to `save_game_settings` (step 2).
 
-## 5. Upload the build
+## 5. Save the settings (step 2)
 
 ```json
-{ "gameId": 10064, "fileName": "coin-rush.zip", "size": 15728640 }
+{ "gameId": 10064, "supportedPlatforms": ["Desktop", "Mobile", "Tablet"],
+  "engineType": "Cocos", "version": "V1.0.0", "progressSetting": 1,
+  "compressionType": "BROTLI", "cachePosition": "localStorage" }
 ```
 
-```bash
-curl -X POST "<uploadUrl>" -F "file=@coin-rush.zip"
+- `supportedPlatforms`: `Desktop` / `Mobile` / `Tablet`; `engineType`: `Unity` / `Cocos` / `HTML5` / `Flash`.
+- `version`: `V1.0.1` format; over MCP use `V1.0.0`, the console bumps it at submission.
+- Defaults: `compressionType = BROTLI`; `cachePosition` = `indexedDB` for Unity, `localStorage` for Cocos.
+
+## 6. Upload the build (chunked)
+
+```json
+{ "gameId": 10064, "fileName": "coin-rush.zip", "size": 15728640,
+  "engineType": "Cocos", "supportedPlatforms": ["Desktop", "Mobile"] }
 ```
+
+The tool returns `chunkSize` (4MB), `partUrl` and `completeUrl`: POST each slice to `partUrl`, then POST
+`completeUrl`. Pass `engineType` / `supportedPlatforms` when step 2 has not been saved yet.
 
 Never put file bytes into tool arguments. Then poll `get_game(gameId)` until `gameFileUrl` is no
 longer the literal string `uploading`.
@@ -118,7 +140,7 @@ abort on it; only other values indicate a real failure.
 
 `save_version` is only for builds hosted elsewhere; skip it when you uploaded through the MCP ticket.
 
-## 6. Clear the self-test gate
+## 7. Clear the self-test gate
 
 ```text
 get_publish_status(gameId).qa
@@ -128,24 +150,24 @@ get_publish_status(gameId).qa
 | Code | Required for |
 |---|---|
 | `SAVE_OPTION` | retail, always |
-| `SAVE_SDK` | retail, always — run it against version `1.0.0` |
+| `SAVE_SDK` | retail, always — run it against version `V1.0.0` |
 | `SAVE_OPTION_DEMO` | buy-out only |
 | `SAVE_SDK_DEMO` | buy-out only |
 
 These are console actions (`qa.checks[].how` tells the user exactly what to do). Report the missing
 codes to the user; do not try to satisfy them from the MCP side.
 
-## 7. Submit
+## 8. Submit
 
 ```json
-{ "gameId": 10064, "versionInfo": "1.0.0" }
+{ "gameId": 10064, "versionInfo": "V1.0.0" }
 ```
 
 `publish_game` moves the version to **pending review** (`versionStatus = 0`); it never publishes
-directly. `GAME_VERSION_QA_ERROR` means the gate in §6 is not satisfied — report `qa.missing` and stop.
+directly. `GAME_VERSION_QA_ERROR` means the gate in §7 is not satisfied — report `qa.missing` and stop.
 The version number is bumped later in the developer console, not here.
 
-## 8. Verify and report
+## 9. Verify and report
 
 ```text
 get_publish_status(gameId)
@@ -169,4 +191,4 @@ Do not poll in a tight loop; review is asynchronous.
   one you read.
 - **Do not submit while `gameFileUrl == "uploading"`.**
 - **Publishing is an external side effect.** Confirm the game and the target build with the user before
-  `create_game`, both uploads, `save_version` and especially `publish_game`.
+  `create_game`, every upload, `save_game_settings`, `save_version` and especially `publish_game`.

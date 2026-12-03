@@ -18,7 +18,7 @@ export class JogosBannerUI extends cc.Component {
         //
         const bannerSprite = this.node.getComponent(cc.Sprite);
         if(bannerSprite){            
-            //if domain startswith developer.jogospre.com, then banner is not supported
+            //if domain startswith developer.jogos.com, then banner is not supported
             if(window.location.hostname.startsWith('developer.jogos')){
                 bannerSprite.enabled = true;
                 window["curBannerNode"] = this.node;

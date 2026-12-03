@@ -235,7 +235,7 @@ Passing both gates proves the build **runs**; it does not put the game on the st
 exposes an MCP server for that half of the job:
 
 ```
-https://www.jogospre.com/api/mcp        # pre-release
+https://www.jogos.com/api/mcp           # production
 ```
 
 Ten tools, three scopes (`games:read` / `games:write` / `games:publish`):
