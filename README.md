@@ -1,3 +1,5 @@
+[**English**](README.md) | [简体中文](README.zh-CN.md)
+
 # Jogos SDK Agent Kit
 
 An integration kit for the Jogos platform SDK, built for **AI agents and developers**: an executable

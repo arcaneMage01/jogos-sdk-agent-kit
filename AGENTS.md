@@ -52,4 +52,7 @@ using its material must follow these rules.
 - Adding an engine: create `examples/<engine>-demo/` + `.agents/skills/jogos-<engine>-integration/`,
   and register it in the README support matrix.
 - Never commit local artifacts such as `library/`, `temp/`, `build/`, `node_modules/`.
-- The repository content must be **English only** (docs, comments, UI strings); no Chinese characters.
+- The repository content must be **English only** (docs, comments, UI strings). The single exception is
+  `README.zh-CN.md`, the Chinese translation of `README.md`.
+- `README.md` and `README.zh-CN.md` must be updated in the same change, and both keep a language switch
+  link on the first line (`**English** | [简体中文](README.zh-CN.md)`).
