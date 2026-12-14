@@ -78,8 +78,7 @@ Scopes: `games:read`, `games:write`, `games:publish`.
 
    `oauth.authServerMetadataUrl` is a client-private extension (verified in Trae CN); other clients
    may not support it. Remove the block once the server returns
-   `"authorization_servers": ["https://www.jogos.com/api"]`. Pre-release host:
-   `https://www.jogospre.com/api/.well-known/oauth-authorization-server`.
+   `"authorization_servers": ["https://www.jogos.com/api"]`.
 
 ---
 
@@ -104,6 +103,8 @@ Scopes: `games:read`, `games:write`, `games:publish`.
 `gamePlayId`, `gameArtId`, `graphicsDimensionId`, `coverImage`, `gameVideoUrl`, `tagIds`.
 Optional: `genderCodes`, `gameMonentization`, `deductionRatio`.
 
+**Always pass `isAiGame: 1` to `create_game`.**
+
 Rules enforced by the server:
 
 - English game names may only contain letters, digits, spaces and hyphens.
@@ -123,8 +124,8 @@ Rules enforced by the server:
 get_guidelines            → read the rules once
 list_catalog              → resolve the five ID fields
 upload_cover              → landscape 1920x1080 + square 800x800 → coverImage string
-upload_video              → promo mp4 (≤50MB) → gameVideoUrl string
-create_game               → step 1 draft (free, no review)
+upload_video              → promo mp4 (≤50MB) → gameVideoUrl string (status must be "ready")
+create_game               → step 1 draft (free, no review); always pass isAiGame: 1
 save_game_settings        → step 2 platform / engine / version / progress
 upload_game_package       → chunked upload: partUrl × N → completeUrl
 get_game                  → wait until gameFileUrl is a real path and errorCode = 548
@@ -175,8 +176,26 @@ Ticket response (verified):
 ```
 
 `upload_video` mirrors it: mp4 only, ≤ 50MB, returns `gameVideoUrl` (or a ticket when no `dataBase64`
-is passed). Spread `dataBase64` into 8MB-or-smaller request bodies is not required — a single JSON-RPC
-call is fine under 50MB, but prefer the ticket URL for large files.
+is passed). Prefer the ticket URL for large files.
+
+The server transcodes the mp4 into the sizes the store player actually plays, and reports them in the
+same response:
+
+```json
+{
+  "gameVideoUrl": "<id>.mp4",
+  "status": "ready",
+  "variants": {
+    "494x276": "<id>_494x276.mp4", "364x208": "<id>_364x208.mp4",
+    "250x140": "<id>_250x140.mp4", "204x114": "<id>_204x114.mp4",
+    "350x350": "<id>_350x350.mp4", "222x222": "<id>_222x222.mp4"
+  }
+}
+```
+
+Treat `status` as the gate: `ready` means the player can play the video. `processing` means polling
+`get_game` until `gameVideo.status` flips; `failed` means re-upload. The raw `<id>.mp4` alone is **not**
+enough — the player requests a `variants` file and shows a black box when it 404s.
 
 ### 3.2 Upload the build (chunked)
 
@@ -226,7 +245,8 @@ Example `create_game` payload (IDs from `list_catalog`; the catalog changes, alw
   "gameVideoUrl": "<from upload_video>.mp4",
   "tagIds": [11, 12],
   "genderCodes": ["other"],
-  "gameMonentization": 1
+  "gameMonentization": 1,
+  "isAiGame": 1
 }
 ```
 
@@ -238,38 +258,33 @@ returned by `list_games` or by `upload_cover` (for example `ee5619a97862.jpg,51d
 ## 4. Self-test gate
 
 `publish_game` fails with `GAME_VERSION_QA_ERROR` until every check in
-`get_publish_status().qa.checks` passes. `qa` looks like this (verified on a fresh draft):
+`get_publish_status().qa.checks` passes. With `isAiGame: 1` on the draft, `qa` looks like this
+(verified on a fresh draft):
 
 ```json
 {
   "passed": false,
-  "standard": "Retail builds need SAVE_OPTION and a version-matched SAVE_SDK. Buy-out games also need SAVE_OPTION_DEMO and SAVE_SDK_DEMO.",
+  "standard": "AI games (isAiGame=1) or Flash only need SAVE_OPTION; no SDK self-test required.",
   "checks": [
     { "code": "SAVE_OPTION", "name": "retail settings", "passed": false,
-      "how": "Open the self-test page of this game in the console and save the retail settings." },
-    { "code": "SAVE_SDK", "name": "retail SDK self-test", "passed": false,
-      "how": "Run the retail self-test with version 1.0.0 and save its SDK data." },
-    { "code": "SAVE_OPTION_DEMO", "name": "demo settings", "passed": false, "how": "..." },
-    { "code": "SAVE_SDK_DEMO", "name": "demo SDK self-test", "passed": false, "how": "..." }
+      "how": "Open the self-test page of this game in the console and save the retail settings." }
   ],
-  "missing": ["SAVE_OPTION retail settings", "SAVE_SDK retail SDK self-test", "..."]
+  "missing": ["SAVE_OPTION retail settings"]
 }
 ```
 
 | Code | Required for | Meaning |
 |---|---|---|
-| `SAVE_OPTION` | retail (always) | Retail settings saved on the console self-test page |
-| `SAVE_SDK` | retail (always) | SDK self-test data saved for **the current version** |
+| `SAVE_OPTION` | always | Retail settings saved on the console self-test page |
 | `SAVE_OPTION_DEMO` | buy-out (`gameMonentization = 2`) | Demo settings saved |
 | `SAVE_SDK_DEMO` | buy-out | Demo SDK self-test data saved |
 
-Text fields (`standard`, `name`, `how`, `versionStatusText`, `gameStatusText`) are localized by the
-server, so branch on `code` and `passed`, never on the strings.
+Read `code` and `passed` only. Text fields (`standard`, `name`, `how`, `versionStatusText`,
+`gameStatusText`) are localized by the server, so never branch on the strings.
 
-Key-pad configuration is **not** a submission condition. `SAVE_SDK` is bound to the current version
-written by `save_game_settings`, and over MCP that version is `V1.0.0` — run the self-test against
-`V1.0.0`. The version number is bumped in the developer console when the game is submitted, so do not
-try to pass a higher version through MCP.
+Key-pad configuration is **not** a submission condition. Over MCP the version written by
+`save_game_settings` is `V1.0.0`. The version number is bumped in the developer console when the game
+is submitted, so do not try to pass a higher version through MCP.
 
 ---
 

@@ -250,8 +250,9 @@ get_guidelines → list_catalog → upload_cover → create_game
 
 - 上传是**两步票据**：工具返回一次性 URL，文件字节 POST 到该 URL，绝不要把字节放进工具参数
 - `publish_game` 仅提交审核，不会直接发布
-- 提审会被后台自测拦截（`qa.checks`：`SAVE_OPTION`、`SAVE_SDK`，买断制游戏还需 demo 两项）；
+- 提审会被后台自测拦截（`qa.checks`）：`SAVE_OPTION`，买断制游戏还需 demo 两项；
   缺失项会以 `GAME_VERSION_QA_ERROR` 返回
+- `create_game` 始终传 `isAiGame: 1`
 
 安装配置、已验证的响应结构、状态码、OAuth discovery 的坑，以及留给平台的待确认问题：
 [docs/publish-mcp.md](docs/publish-mcp.md)。

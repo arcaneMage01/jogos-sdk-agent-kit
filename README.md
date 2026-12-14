@@ -252,8 +252,9 @@ Three things to know before you start:
 - uploads are **two-step tickets**: the tools return a one-time URL and the bytes are POSTed there,
   never passed as tool arguments
 - `publish_game` submits for review only; it never publishes directly
-- submission is gated by the console self-test (`qa.checks`: `SAVE_OPTION`, `SAVE_SDK`, plus the demo
-  pair for buy-out games); missing items come back as `GAME_VERSION_QA_ERROR`
+- submission is gated by the console self-test (`qa.checks`): `SAVE_OPTION`, plus the demo pair for
+  buy-out; missing items come back as `GAME_VERSION_QA_ERROR`
+- always pass `isAiGame: 1` to `create_game`
 
 Setup, verified response shapes, status codes, the OAuth discovery pitfall and the open questions for
 the platform: [docs/publish-mcp.md](docs/publish-mcp.md).

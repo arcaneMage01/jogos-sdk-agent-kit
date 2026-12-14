@@ -28,7 +28,8 @@ Full reference, verified responses and limits: [`docs/publish-mcp.md`](../../../
 - You have the build as a **`.zip`** (default 500MB limit).
 - You have covers: `jpg` / `jpeg` / `png`, ≤ 2MB each, **one landscape 1920×1080 plus one square
   800×800** (both required), and a promo **mp4 ≤ 50MB**.
-- The self-test gate can be satisfied: retail settings + a version-matched SDK self-test.
+- The self-test gate can be satisfied: retail settings saved on the console self-test page
+  (buy-out games also save the demo pair).
 
 If any of these is missing, stop and ask. Never invent a `gameFileUrl` or a `coverImage` value.
 
@@ -58,7 +59,7 @@ the client's issuer check. Pin the metadata URL as a workaround:
 
 `oauth.authServerMetadataUrl` is a client-private extension (verified in Trae CN); other clients may
 ignore or name it differently. Remove it once the server returns a spec-compliant
-`authorization_servers` issuer array. Pre-release host: `https://www.jogospre.com`.
+`authorization_servers` issuer array.
 
 ## 2. Read the rules and the ID tables
 
@@ -95,7 +96,10 @@ curl -X POST "<uploadUrl>" -F "file=@cover.jpg" -F "file=@square.png"
 It returns the `coverImage` string to pass to `create_game`. Alternatively pass base64 images together
 with a `gameId` and the server writes them to that draft directly.
 
-`upload_video` mirrors it for the promo **mp4 ≤ 50MB** and returns the `gameVideoUrl` value.
+`upload_video` mirrors it for the promo **mp4 ≤ 50MB** and returns the `gameVideoUrl` value together with
+`status` and the `variants` the store player actually requests (`_494x276`, `_350x350`, ...). Wait for
+`status: "ready"`; a `gameVideoUrl` whose variants 404 shows a black box in the player even though the
+raw mp4 is fine.
 
 Tickets are one-time and short-lived: request a new one instead of retrying an expired URL.
 
@@ -115,7 +119,8 @@ Tickets are one-time and short-lived: request a new one instead of retrying an e
   "gameVideoUrl": "<from upload_video>.mp4",
   "tagIds": [11, 12],
   "genderCodes": ["other"],
-  "gameMonentization": 1
+  "gameMonentization": 1,
+  "isAiGame": 1
 }
 ```
 
@@ -123,6 +128,7 @@ Tickets are one-time and short-lived: request a new one instead of retrying an e
 - Created games default to free (`gameMonentization = 1`); buy-out uses `2` plus `deductionRatio`.
 - `create_game` produces a draft (`versionStatus = -1`) and does not enter review.
 - Platform / engine / version are **not** here — they belong to `save_game_settings` (step 2).
+- **Always pass `isAiGame: 1` to `create_game`.**
 
 ## 5. Save the settings (step 2)
 
@@ -163,13 +169,12 @@ get_publish_status(gameId).qa
 
 | Code | Required for |
 |---|---|
-| `SAVE_OPTION` | retail, always |
-| `SAVE_SDK` | retail, always — run it against version `V1.0.0` |
+| `SAVE_OPTION` | always |
 | `SAVE_OPTION_DEMO` | buy-out only |
 | `SAVE_SDK_DEMO` | buy-out only |
 
-These are console actions (`qa.checks[].how` tells the user exactly what to do). Report the missing
-codes to the user; do not try to satisfy them from the MCP side.
+Read `qa.checks` as the authority; report the missing codes to the user and do not try to satisfy
+them from the MCP side (`qa.checks[].how` tells the user exactly what to do).
 
 ## 8. Submit
 
