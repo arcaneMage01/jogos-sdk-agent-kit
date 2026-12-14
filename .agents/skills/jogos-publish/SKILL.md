@@ -135,12 +135,15 @@ Tickets are one-time and short-lived: request a new one instead of retrying an e
 ```json
 { "gameId": 10064, "supportedPlatforms": ["Desktop", "Mobile", "Tablet"],
   "engineType": "Cocos", "version": "V1.0.0", "progressSetting": 1,
-  "compressionType": "BROTLI", "cachePosition": "localStorage" }
+  "compressionType": "BROTLI", "cachePosition": "localStorage",
+  "isAdService": true }
 ```
 
 - `supportedPlatforms`: `Desktop` / `Mobile` / `Tablet`; `engineType`: `Unity` / `Cocos` / `HTML5` / `Flash`.
 - `version`: `V1.0.1` format; over MCP use `V1.0.0`, the console bumps it at submission.
 - Defaults: `compressionType = BROTLI`; `cachePosition` = `indexedDB` for Unity, `localStorage` for Cocos.
+- `isAdService`: pass `true` when the build integrates the Jogos SDK and should earn from ads. Without
+  SDK integration the game can still be submitted and published over MCP, but it earns nothing.
 
 ## 6. Upload the build (chunked)
 

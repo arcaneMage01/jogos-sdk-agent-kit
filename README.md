@@ -247,7 +247,7 @@ get_guidelines → list_catalog → upload_cover → create_game
               → upload_game_package → get_publish_status (qa) → publish_game
 ```
 
-Three things to know before you start:
+Four things to know before you start:
 
 - uploads are **two-step tickets**: the tools return a one-time URL and the bytes are POSTed there,
   never passed as tool arguments
@@ -255,6 +255,9 @@ Three things to know before you start:
 - submission is gated by the console self-test (`qa.checks`): `SAVE_OPTION`, plus the demo pair for
   buy-out; missing items come back as `GAME_VERSION_QA_ERROR`
 - always pass `isAiGame: 1` to `create_game`
+
+Ads: an AI game can be published without the Jogos SDK, but then it earns nothing. To monetize, integrate
+the SDK **and** pass `"isAdService": true` to `save_game_settings` — only then do the in-game ad APIs work.
 
 Setup, verified response shapes, status codes, the OAuth discovery pitfall and the open questions for
 the platform: [docs/publish-mcp.md](docs/publish-mcp.md).

@@ -221,13 +221,26 @@ The tool returns `chunkSize` (4MB), `partUrl` and `completeUrl`. Upload **each s
 ```json
 { "gameId": 10064, "supportedPlatforms": ["Desktop", "Mobile", "Tablet"],
   "engineType": "Cocos", "version": "V1.0.0", "progressSetting": 1,
-  "compressionType": "BROTLI", "cachePosition": "localStorage" }
+  "compressionType": "BROTLI", "cachePosition": "localStorage",
+  "isAdService": true }
 ```
 
 - `supportedPlatforms`: `Desktop` / `Mobile` / `Tablet`.
 - `engineType`: `Unity` / `Cocos` / `HTML5` / `Flash`.
 - `version`: `V1.0.1` format. Over MCP use `V1.0.0`; the console bumps it at submission.
 - Defaults: `compressionType = BROTLI`; `cachePosition` = `indexedDB` for Unity, `localStorage` for Cocos.
+- `isAdService`: pass `true` to enable ad revenue for this game.
+
+### Ads and revenue
+
+An AI game can be published over MCP with no SDK integration: the build runs, but it earns nothing.
+
+To earn from ads, both conditions are required:
+
+1. the build integrates the Jogos SDK and serves ads through it;
+2. `save_game_settings` is called with `"isAdService": true`.
+
+Only then do the in-game ad APIs work.
 
 Example `create_game` payload (IDs from `list_catalog`; the catalog changes, always read it live):
 

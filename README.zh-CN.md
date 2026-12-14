@@ -246,13 +246,16 @@ get_guidelines → list_catalog → upload_cover → create_game
               → upload_game_package → get_publish_status (qa) → publish_game
 ```
 
-开始前需要知道三件事：
+开始前需要知道四件事：
 
 - 上传是**两步票据**：工具返回一次性 URL，文件字节 POST 到该 URL，绝不要把字节放进工具参数
 - `publish_game` 仅提交审核，不会直接发布
 - 提审会被后台自测拦截（`qa.checks`）：`SAVE_OPTION`，买断制游戏还需 demo 两项；
   缺失项会以 `GAME_VERSION_QA_ERROR` 返回
 - `create_game` 始终传 `isAiGame: 1`
+
+广告收益：AI 游戏不接 Jogos SDK 也能通过 MCP 提交上架，但没有收益。要做广告变现，必须接入 SDK，
+并在 `save_game_settings` 传 `"isAdService": true`，否则游戏内广告接口无法调用。
 
 安装配置、已验证的响应结构、状态码、OAuth discovery 的坑，以及留给平台的待确认问题：
 [docs/publish-mcp.md](docs/publish-mcp.md)。
