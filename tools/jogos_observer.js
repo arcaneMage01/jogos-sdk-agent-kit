@@ -15,6 +15,7 @@
  *
  * What is observed:
  *   - JOGOS_SDK.init / game.loadingStart / game.loadingEnd / game.pause / game.continuePlay
+ *   - ad.requestAd and its callbacks (ad.onstarted / ad.onfinished / ad.onerror)
  *   - localStorage.* and IndexedDB opens, with the timestamp relative to a successful init
  *   - the engine's own pause state, when it can be read from JS
  *
@@ -172,6 +173,57 @@
     flags.sdkDetected = true;
     wrap(api, 'init', 'init', function () { patchSdk(api); });
     trapGameProperty(api);
+    patchAd(api);
+  }
+
+  // --------------------------------------------------------------- ad hooks
+
+  /**
+   * Record ad.requestAd and its three callbacks as facts
+   * (ad.requestAd / ad.onstarted / ad.onfinished / ad.onerror). The runtime test uses them to
+   * verify that an in-flight ad pauses the game and that it resumes when the ad ends.
+   */
+  function wrapAdRequest(ad) {
+    if (!ad || typeof ad.requestAd !== 'function' || ad.requestAd.__jogosObserved) return;
+    var orig = ad.requestAd;
+    var wrapped = function (type, callbacks) {
+      noteCall('ad.requestAd');
+      var cb = callbacks && typeof callbacks === 'object' ? callbacks : {};
+      var wrappedCb = {};
+      for (var k in cb) {
+        if (Object.prototype.hasOwnProperty.call(cb, k)) wrappedCb[k] = cb[k];
+      }
+      var seen = { onstarted: false, onfinished: false, onerror: false };
+      ['onstarted', 'onfinished', 'onerror'].forEach(function (name) {
+        var fn = cb[name];
+        wrappedCb[name] = function () {
+          if (!seen[name]) {
+            seen[name] = true;
+            noteCall('ad.' + name);
+          }
+          if (typeof fn === 'function') return fn.apply(this, arguments);
+        };
+      });
+      return orig.apply(ad, [type, wrappedCb]);
+    };
+    wrapped.__jogosObserved = true;
+    try { ad.requestAd = wrapped; } catch (e) { /* frozen object: best effort */ }
+  }
+
+  function patchAd(api) {
+    if (!api || typeof api !== 'object') return;
+    var ad = null;
+    try { ad = api.ad; } catch (e) { ad = null; }
+    if (ad && typeof ad === 'object') wrapAdRequest(ad);
+  }
+
+  /** The reference bridge may run its own mock SDK (?mock=1) that never touches window.JOGOS_SDK. */
+  function patchBridgeSdk() {
+    var b = global.JogosBridge;
+    if (!b) return;
+    var sdk = null;
+    try { sdk = b.sdk; } catch (e) { sdk = null; }
+    if (sdk && typeof sdk === 'object') patchAd(sdk);
   }
 
   var GAME_METHODS = {
@@ -292,13 +344,17 @@
 
   // Fallback for builds that attach `game` lazily or lock the global as a non-configurable value.
   var poll = setInterval(function () {
+    patchBridgeSdk();
     var api = global.JOGOS_SDK;
     if (!api || typeof api !== 'object') return;
     patchSdk(api);
     var game = api.game; // reading triggers the trap above
-    if (game && (shadowCache.raw || isPatched(game))) clearInterval(poll);
+    if (game && (shadowCache.raw || isPatched(game))) {
+      patchBridgeSdk();
+      clearInterval(poll);
+    }
   }, 50);
-  setTimeout(function () { clearInterval(poll); }, 15000);
+  setTimeout(function () { clearInterval(poll); }, 60000);
 
   // ------------------------------------------------------------ engine probing
 

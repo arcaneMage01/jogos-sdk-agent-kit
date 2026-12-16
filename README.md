@@ -216,9 +216,12 @@ python tools/jogos_test.py dist --headful --json report.json
 `--root` serves a parent directory (needed when the page references `../shared/...`).
 
 Engine pause state is read from `JogosBridge.isPaused`, `cc.game` / `cc.director`, Phaser's
-`game.loop.running`, or your own `window.__JOGOS_GAME__.isPaused`. **Unity WebGL does not expose
-`Time.timeScale` to JS**, so when no signal exists the report emits a WARN and asks for manual
-confirmation; a two-screenshot comparison of the canvas is added as weak evidence only.
+`game.loop.running`, or your own `window.__JOGOS_GAME__.isPaused`. **Unity WebGL exposes none of
+these** (`Time.timeScale` is not surfaced to JS), so check 3.2 falls back to WARN and asks for manual
+confirmation that the game really stops and the audio mutes. Additionally, whenever a `game.pause()`
+call is observed, the tool logs a separate check 3.2b (INFO level, never affects PASS/FAIL): it takes
+two page screenshots ~350 ms apart and compares them byte by byte — identical frames hint the canvas
+is frozen, differing frames mean nothing (UI/CSS animation keeps moving after gameplay stops).
 
 Without Playwright you can still use the observer manually — load it first in `<head>` and add
 `data-ui="1"` for an on-screen badge:
@@ -254,9 +257,10 @@ Four things to know before you start:
 - `publish_game` submits for review only; it never publishes directly
 - submission is gated by the console self-test (`qa.checks`): `SAVE_OPTION`, plus the demo pair for
   buy-out; missing items come back as `GAME_VERSION_QA_ERROR`
-- always pass `isAiGame: 1` to `create_game`
+- `isAiGame` on `create_game` is developer-set (`1` = AI game): purely a game type marker for
+  platform categorization, no other behavior attached
 
-Ads: an AI game can be published without the Jogos SDK, but then it earns nothing. To monetize, integrate
+Ads: a game can be published without the Jogos SDK, but then it earns nothing. To monetize, integrate
 the SDK **and** pass `"isAdService": true` to `save_game_settings` — only then do the in-game ad APIs work.
 
 Setup, verified response shapes, status codes, the OAuth discovery pitfall and the open questions for

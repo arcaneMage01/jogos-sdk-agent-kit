@@ -50,9 +50,24 @@ JogosBridge.onPause(() => game.pause());
 JogosBridge.onResume(() => game.resume());
 ```
 
+H5 has **no global pause for sound** (Cocos gets it from `cc.game.pause()`), and the bridge does not
+touch your audio. Pause the **background music** yourself in `onPause` / `onResume` so it does not keep
+playing under the ad audio; short SFX can be ignored:
+
+```js
+JogosBridge.onPause(() => { audioCtx.suspend(); });   // or bgmAudio.pause()
+JogosBridge.onResume(() => { audioCtx.resume(); });   // or bgmAudio.play()
+```
+
 Some browsers **do not dispatch `window.blur` when switching tabs**, so blur/focus alone is not enough:
 also listen to `document.visibilitychange` (pause on hidden, resume on visible).
 `shared/jogos-bridge.js` already includes this fallback.
+
+Platform ads also play **without firing `window.blur`**, so the ad callbacks themselves must drive
+pause and resume (the same fallback `examples/cocos-demo/.../JogosSDK.ts` wraps around `requestAd`):
+pause/mute before requesting, re-pause in `onstarted`, resume only in `onfinished` / `onerror`, and
+ignore `focus` / `visibilitychange` resume events while an ad is in flight.
+`shared/jogos-bridge.js` already does this.
 
 ## Manual integration without the bridge
 
@@ -83,18 +98,29 @@ window.addEventListener('focus', () => {
   paused = false; JOGOS_SDK.game.continuePlay(); game.resume(); unmuteAll(); hidePauseOverlay();
 });
 
-// 5. Rewarded ad
+// 5. Rewarded ad — ads do not fire window blur, so pause/resume is driven by the ad callbacks
+let adInFlight = false;
 function showRewarded() {
   return new Promise((resolve) => {
     let done = false;
-    const finish = (ok) => { if (done) return; done = true; unmuteAll(); JOGOS_SDK.game.continuePlay(); resolve(ok); };
-    muteAll(); JOGOS_SDK.game.pause();
+    const pauseForAd = () => {
+      paused = true; muteAll(); JOGOS_SDK.game.pause(); game.pause(); showPauseOverlay();
+    };
+    const finish = (ok) => {
+      if (done) return; done = true; adInFlight = false;
+      paused = false; unmuteAll(); JOGOS_SDK.game.continuePlay(); game.resume(); hidePauseOverlay();
+      resolve(ok);
+    };
+    adInFlight = true;
+    pauseForAd();
     JOGOS_SDK.ad.requestAd('rewarded', {
+      onstarted: () => { if (!paused) pauseForAd(); },
       onfinished: () => finish(true),
       onerror: () => finish(false),
     });
   });
 }
+// In the focus / visibilitychange handlers: `if (adInFlight) return;` — the ad callback owns resume.
 ```
 
 ## Required in index.html

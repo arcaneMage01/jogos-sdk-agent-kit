@@ -7,6 +7,10 @@
  *   revive with a rewarded ad -> grant only on onfinished
  *   banner in a fixed-size DOM container
  *
+ * If your game has background music, pause it yourself in JogosBridge.onPause / onResume:
+ * H5 has no global audio pause and the BGM must not keep playing under the ad audio.
+ * (Short SFX can be ignored.)
+ *
  * SDK-related code is concentrated in main / endRound / revive / watchAd / banner;
  * everything else is just the game.
  */

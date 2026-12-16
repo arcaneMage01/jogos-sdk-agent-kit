@@ -50,6 +50,8 @@ JOGOS_SDK.ad.requestAd('midgame', callbacks);   // interstitial
   `ad.getRewardAdCount()` reaches 0.
 - During ads you must pause, mute and block input. The Cocos/Unity wrappers handle pause and mute;
   **plain H5 must do it yourself** (`shared/jogos-bridge.js` already includes it).
+  Background music must also stop during pause/ads on H5 / three.js (pause it in `onPause` /
+  `onResume`; short SFX can be ignored) — those engines have no global audio pause.
 - Ad blockers: let the player continue, only limit premium features; never punish with full-screen popups.
 
 ***

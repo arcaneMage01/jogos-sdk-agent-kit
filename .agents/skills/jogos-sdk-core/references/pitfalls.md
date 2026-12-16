@@ -18,6 +18,8 @@ This file only lists items **you must check when changing code**.
 - [ ] Code does not assume `onstarted` always arrives first
 - [ ] Requests use an in-flight lock and the button is disabled
 - [ ] Ad playback pauses the game, mutes audio and blocks input; everything restores afterwards
+- [ ] On H5 / three.js the **background music** pauses in `onPause` / `onResume` (short SFX are
+      fine); those engines have no global audio pause, so BGM would otherwise play under the ad
 - [ ] Interstitial only on level end / death / load; local cooldown >= `midgameIntervalTime`
 - [ ] Rewarded ads have a coin-purchase alternative and a cooldown; the button hides when
       `getRewardAdCount() === 0`

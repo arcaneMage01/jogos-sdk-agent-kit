@@ -10,6 +10,8 @@ three things that most often break a submission:
      game.loadingEnd() once the game is really playable.
   3. Losing browser focus calls game.pause() and the game really stops; regaining
      focus calls game.continuePlay().
+  4. A requested ad pauses the game even though platform ads do not fire window blur,
+     and the game resumes after onfinished / onerror.
 
 Usage:
     python tools/jogos_test.py examples/h5-canvas
@@ -360,6 +362,103 @@ def check_pause(page, report, args, state, ready_at):
         report.add(INFO, "3.6 note", "Only visibilitychange is handled. Desktop tab switching is covered, but window blur (alt-tab without tab switch) is not.")
 
 
+def check_ads(page, report, args):
+    """Check 4: an in-flight ad pauses the game without a blur event, and resumes when it ends.
+
+    Platform ads do not fire window blur, so pause/resume has to be driven by the ad callbacks
+    (onstarted -> pause, onfinished / onerror -> continuePlay) — same fallback the Cocos wrapper
+    implements around ad.requestAd.
+    """
+    bridge = None
+    try:
+        bridge = page.evaluate("""() => {
+            const B = window.JogosBridge;
+            return { present: !!(B && typeof B.showRewarded === 'function') };
+        }""")
+    except Exception:
+        bridge = None
+
+    if not bridge or not bridge.get("present"):
+        report.add(
+            SKIP,
+            "4.1 pause while ad plays",
+            "JogosBridge.showRewarded is not exposed. Platform ads do not fire window blur, so pause "
+            "and resume from the ad callbacks (onstarted -> pause, onfinished/onerror -> continuePlay). "
+            "Confirm manually (checklist 3.1).",
+        )
+        return
+
+    before = snapshot(page)
+    if not before:
+        report.add(FAIL, "4.1 pause while ad plays", "Observer state unavailable.")
+        return
+
+    err = fire(page, """() => {
+        window.__jogosAdProbeResult = undefined;
+        window.__jogosAdProbe = window.JogosBridge.showRewarded().then(
+            function (v) { window.__jogosAdProbeResult = !!v; },
+            function () { window.__jogosAdProbeResult = false; });
+    }""")
+    if err:
+        report.add(WARN, "4.1 pause while ad plays", "Could not request a rewarded ad: %s" % err)
+        return
+
+    # Pause must be in place as soon as the ad is on screen, with no blur event involved.
+    mid, paused_ok = wait_for(page, lambda s: s["engine"]["paused"] is True, 3)
+    snapshot_mid = mid or before
+    pause_delta = len(calls_named(snapshot_mid, "game.pause")) - len(calls_named(before, "game.pause"))
+    ad_events = [c["name"] for c in snapshot_mid["calls"] if c["name"].startswith("ad.")]
+    if paused_ok:
+        detail = "paused without a blur event (%s = true)" % (snapshot_mid["engine"]["source"] or "engine")
+        if pause_delta > 0:
+            detail += "; game.pause() called"
+        if ad_events:
+            detail += "; %s" % ", ".join(ad_events)
+        report.add(PASS, "4.1 pause while ad plays", detail)
+    elif snapshot_mid["engine"]["paused"] is False:
+        report.add(
+            FAIL,
+            "4.1 pause while ad plays",
+            "Ad is in flight but the game still reports running. Platform ads do not fire window blur, "
+            "so the ad callback has to pause the game.",
+        )
+    else:
+        report.add(WARN, "4.1 pause while ad plays", "Cannot read pause state during the ad; confirm manually that the game stops and audio mutes.")
+
+    # Wait for the ad to finish (onfinished / onerror) — a real network can take a while.
+    deadline = time.time() + args.ad_timeout
+    done = False
+    while time.time() < deadline:
+        try:
+            done = page.evaluate("() => window.__jogosAdProbeResult !== undefined")
+        except Exception:
+            done = False
+        if done:
+            break
+        time.sleep(0.3)
+
+    page.wait_for_timeout(600)
+    after = snapshot(page)
+
+    if not done:
+        report.add(
+            WARN,
+            "4.2 resume after ad",
+            "The ad did not finish within %ss (no onfinished / onerror callback). Check it on a real "
+            "device; the game is still paused." % args.ad_timeout,
+        )
+        return
+
+    resume_delta = len(calls_named(after, "game.continuePlay")) - len(calls_named(snapshot_mid, "game.continuePlay"))
+    resumed = bool(after) and after["engine"]["paused"] is False
+    if resumed and resume_delta > 0:
+        report.add(PASS, "4.2 resume after ad", "game resumed and game.continuePlay() was called")
+    elif resumed:
+        report.add(PASS, "4.2 resume after ad", "engine resumed after the ad ended (%s = false)" % (after["engine"]["source"] or "engine"))
+    else:
+        report.add(FAIL, "4.2 resume after ad", "The ad ended but the game is still paused.")
+
+
 # ------------------------------------------------------------------------ main
 
 def parse_args():
@@ -373,6 +472,7 @@ def parse_args():
     parser.add_argument("--init-timeout", type=float, default=45, help="How long to wait for init to settle (default 45)")
     parser.add_argument("--playable-timeout", type=float, default=45, help="How long to wait for loadingEnd (default 45)")
     parser.add_argument("--playable-wait", type=float, default=3, help="Extra seconds to let the game settle before pause tests (default 3)")
+    parser.add_argument("--ad-timeout", type=float, default=30, help="How long to wait for a test ad to finish (default 30)")
     parser.add_argument("--engine", help="Hint only, echoed in the report (unity / cocos / three / phaser / h5)")
     return parser.parse_args()
 
@@ -455,25 +555,28 @@ def main():
             print("\n3. PAUSE / RESUME")
             check_pause(page, report, args, snapshot(page), ready_at)
 
+            print("\n4. ADS")
+            check_ads(page, report, args)
+
             if console_errors:
-                print("\n4. CONSOLE")
+                print("\n5. CONSOLE")
                 uniq = []
                 for text in console_errors:
                     if text in uniq or "Failed to load resource" in text:
                         continue
                     uniq.append(text)
                 if uniq:
-                    report.add(WARN, "4.1 console errors", "\n".join(uniq[:5]))
+                    report.add(WARN, "5.1 console errors", "\n".join(uniq[:5]))
 
             if bad_responses:
-                print("\n5. NETWORK")
+                print("\n6. NETWORK")
                 uniq = []
                 for text in bad_responses:
                     if "/favicon" in text or text in uniq:
                         continue
                     uniq.append(text)
                 if uniq:
-                    report.add(FAIL, "5.1 failed requests", "\n".join(uniq[:8]))
+                    report.add(FAIL, "6.1 failed requests", "\n".join(uniq[:8]))
 
             final = snapshot(page) or {}
             print("")

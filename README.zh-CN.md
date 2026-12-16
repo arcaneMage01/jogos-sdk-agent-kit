@@ -217,8 +217,11 @@ python tools/jogos_test.py dist --headful --json report.json
 `--root` 用于把父目录作为服务根（当页面引用 `../shared/...` 时需要）。
 
 引擎暂停状态从 `JogosBridge.isPaused`、`cc.game` / `cc.director`、Phaser 的 `game.loop.running`，
-或你自己提供的 `window.__JOGOS_GAME__.isPaused` 读取。**Unity WebGL 不向 JS 暴露 `Time.timeScale`**，
-因此没有任何信号时报告会给出 WARN 并要求人工确认；canvas 的两张截图对比只作为弱证据。
+或你自己提供的 `window.__JOGOS_GAME__.isPaused` 读取。**Unity WebGL 这些信号都不暴露**
+（`Time.timeScale` 不向 JS 开放），因此检查 3.2 只能降级为 WARN，需要人工确认游戏是否真的停止、
+音频是否静音。另外，只要观察到 `game.pause()` 调用，工具会额外记录一条 3.2b（INFO 级，
+不参与 PASS/FAIL 判定）：间隔约 350ms 截两张页面截图逐字节比较——完全相同提示画面可能已冻结，
+有差异则不代表任何结论（游戏逻辑停止后 UI/CSS 动画仍可能在动）。
 
 即使没有 Playwright，也可以手动使用观察器——在 `<head>` 中最先加载它，并加上 `data-ui="1"`
 显示屏幕角标：
@@ -252,9 +255,9 @@ get_guidelines → list_catalog → upload_cover → create_game
 - `publish_game` 仅提交审核，不会直接发布
 - 提审会被后台自测拦截（`qa.checks`）：`SAVE_OPTION`，买断制游戏还需 demo 两项；
   缺失项会以 `GAME_VERSION_QA_ERROR` 返回
-- `create_game` 始终传 `isAiGame: 1`
+- `create_game` 的 `isAiGame` 由开发者自行设置（`1` = AI 游戏）：纯粹是游戏类型标记，便于平台归类，无其他行为
 
-广告收益：AI 游戏不接 Jogos SDK 也能通过 MCP 提交上架，但没有收益。要做广告变现，必须接入 SDK，
+广告收益：游戏不接 Jogos SDK 也能通过 MCP 提交上架，但没有收益。要做广告变现，必须接入 SDK，
 并在 `save_game_settings` 传 `"isAdService": true`，否则游戏内广告接口无法调用。
 
 安装配置、已验证的响应结构、状态码、OAuth discovery 的坑，以及留给平台的待确认问题：

@@ -28,6 +28,9 @@ Walk through every item before submitting. Each row states how to test and the e
 
 ## 3. Rewarded ads
 
+> Automated: `tools/jogos_test.py` 4.1 / 4.2 check that requesting an ad pauses the game without a
+> blur event and that it resumes after `onfinished` / `onerror` (bridge-based H5 demos).
+
 | # | Action | Expected |
 |---|---|---|
 | 3.1 | Click "watch ad for reward" | Game pauses, audio mutes, UI locks |
@@ -36,6 +39,7 @@ Walk through every item before submitting. Each row states how to test and the e
 | 3.4 | Click the button 5 times quickly | Only one request, no duplicate dialogs |
 | 3.5 | Reach the daily cap | Button hidden/greyed with an explanation |
 | 3.6 | Accidentally close the ad | No duplicate ad, no duplicate messages |
+| 3.7 | Background music during blur / ads | BGM pauses with the game and resumes afterwards (H5 / three.js: pause it in `JogosBridge.onPause` / `onResume`; short SFX can be ignored; Cocos stops engine audio itself) |
 
 ## 4. Interstitial ads
 

@@ -93,7 +93,7 @@ Notes:
 
 - `renderer.setPixelRatio(Math.min(devicePixelRatio, 2))`; do not force it to 1
 - Short-circuit `pointerdown` during ads to avoid click-through
-- `suspend()` the `AudioContext` during ads
+- Pause background music yourself in `JogosBridge.onPause` / `onResume` (`audioCtx.suspend()` / `audioCtx.resume()`); H5 / three.js has no global audio pause and BGM must not run under ads (short SFX are fine)
 
 Full example: [`examples/threejs-demo/`](../examples/threejs-demo/).
 

@@ -9,7 +9,8 @@
  *   2. Singleton init + duplicate-call guard (calling anything before init throws 460)
  *   3. loadingStart / loadingEnd lifecycle
  *   4. blur/focus -> pause/continuePlay + pause overlay
- *   5. In-flight lock, throttling and pause/mute callbacks for rewarded/interstitial ads
+ *   5. In-flight lock, throttling and ad-lifecycle pause/mute for rewarded/interstitial ads
+ *      (platform ads do not fire window blur, so pause/resume is driven by the ad callbacks)
  *   6. Banner container creation/refresh/cleanup (60s throttle, 2-banner limit)
  *   7. localStorage save helper (the SDK mirrors it automatically, no manual synchronizeToCloud)
  *   8. Mock mode for local development (?mock=1, or automatic fallback when the script fails to load)
@@ -218,6 +219,8 @@
 
   function resumeGame(reason) {
     if (!hostPaused) return;
+    // Only the ad callback may resume while an ad is in flight (finish() clears adInFlight first).
+    if (adInFlight) return;
     hostPaused = false;
     pausedByBridge = false;
     pauseReason = '';
@@ -391,7 +394,12 @@
             serverTimeOffset = systemInfo.serverTime ? systemInfo.serverTime - Date.now() : 0;
             if (cfg.autoPause) {
               global.addEventListener('blur', function () { pauseGame('window:blur'); });
-              global.addEventListener('focus', function () { resumeGame('window:focus'); });
+              global.addEventListener('focus', function () {
+                // While an ad is on screen the platform never fires blur, and focus can come back
+                // before onfinished/onerror. The ad callback owns resume until the ad ends.
+                if (adInFlight) return;
+                resumeGame('window:focus');
+              });
             }
             return callGame('loadingStart').then(function () { return systemInfo; });
           });
@@ -442,11 +450,16 @@
           resolve(ok);
         }
         adInFlight = 'rewarded';
-        // Ads must pause and mute: pause first, and always resume on failure too
+        // Platform ads do not fire window blur, so pause/mute is tied to the ad itself:
+        // pause before requesting, re-assert on onstarted, resume on onfinished / onerror / timeout.
         pauseGame('ad:rewarded');
         timer = setTimeout(function () { finish(false); }, 120000);
         var callbacks = {
-          onstarted: function () { log('rewarded started'); },
+          onstarted: function () {
+            log('rewarded started');
+            // Already paused before requestAd; pauseGame() is a no-op when hostPaused is true.
+            pauseGame('ad:rewarded');
+          },
           onfinished: function () { log('rewarded finished'); finish(true); },
           onerror: function (err) { warn('rewarded error', err); finish(false); }
         };
@@ -487,11 +500,16 @@
           resolve(ok);
         }
         adInFlight = 'midgame';
+        // Same ad-lifecycle pause as rewarded: no window blur is fired while an ad plays.
         pauseGame('ad:midgame');
         timer = setTimeout(function () { finish(false); }, 120000);
         try {
           sdk.ad.requestAd('midgame', {
-            onstarted: function () { log('interstitial started'); },
+            onstarted: function () {
+              log('interstitial started');
+              // Already paused before requestAd; pauseGame() is a no-op when hostPaused is true.
+              pauseGame('ad:midgame');
+            },
             onfinished: function () { log('interstitial finished'); finish(true); },
             onerror: function (err) { log('interstitial no-fill/error', err); finish(false); }
           });

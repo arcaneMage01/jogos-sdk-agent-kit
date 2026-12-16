@@ -94,6 +94,9 @@ Hard rules:
 2. Do not assume `onstarted` always fires first; a direct `onfinished` path exists.
 3. Pause the game and mute audio during ads, and block input until `onfinished` / `onerror`.
    The Cocos/Unity SDK does this for you; **on H5 you must implement it yourself**.
+   On H5 / three.js also pause the **background music** yourself in the pause/resume hooks
+   (`onPause` / `onResume`) — it has no global audio pause and must not play under the ad audio.
+   Short SFX are too brief to matter.
 4. Only one ad request may be in flight. Use an in-flight lock, otherwise double clicks cause
    platform errors.
 5. Interstitial minimum gap is usually 60 s; too frequent calls throw

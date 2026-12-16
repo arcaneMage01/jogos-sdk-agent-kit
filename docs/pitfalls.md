@@ -84,9 +84,17 @@ an exact frame or shader warm-up. If the first screen is still blank, move the c
 ### 8. 💥 Game does not pause or mute during ads (guaranteed on H5)
 
 **Symptom**: game audio keeps playing and the character keeps moving during the ad; review rejects it.
-**Cause**: the Cocos/Unity SDK pauses automatically, **the HTML5 build does not**.
-**Fix**: pause and mute before requesting, restore after `onfinished`/`onerror`.
-`shared/jogos-bridge.js` already does this.
+**Cause**: the Cocos/Unity SDK pauses automatically, **the HTML5 build does not**. On the platform an ad
+plays without firing `window.blur`, so a blur-based pause never runs.
+**Fix**: drive pause/resume from the ad lifecycle itself — pause and mute before requesting (and again in
+`onstarted` in case something resumed), restore in `onfinished` / `onerror`. While an ad is in flight,
+ignore `window.focus` / `visibilitychange` resume events; only the ad callback may resume.
+`shared/jogos-bridge.js` already does this; `tools/jogos_test.py` 4.1 / 4.2 verify it.
+
+**Sound on H5 / three.js**: unlike Cocos (`cc.game.pause()` stops engine audio), plain H5 / WebGL has no
+global audio pause, and the bridge does **not** touch your audio. Pause your **background music** yourself
+in `JogosBridge.onPause` / `onResume` (suspend the `AudioContext` or pause the BGM element) — otherwise it
+keeps playing under the ad audio. Short SFX can be ignored.
 
 ### 9. Buttons stay clickable during ads, causing duplicate requests
 

@@ -1,10 +1,13 @@
 /**
  * Coin Orbit — three.js + Jogos SDK integration example.
  *
- * The integration is identical to the H5 example; only three engine-side details differ:
+ * The integration is identical to the H5 example; only these engine-side details differ:
  *   1. Freeze the time step while paused (keep calling clock.getDelta every frame to avoid a jump on resume)
  *   2. pointerdown must short-circuit while paused or during ads, otherwise it leaks into the Raycaster
  *   3. Banner uses a fixed-size, fixed-position container so resize cannot misalign it
+ *   4. Background music must pause on blur / ads yourself: three.js has no global audio pause
+ *      (Cocos gets this from cc.game.pause()), so the demo suspends its AudioContext in
+ *      JogosBridge.onPause / onResume. Short SFX are too brief to matter.
  */
 import * as THREE from 'three';
 
@@ -35,6 +38,62 @@ const state = {
 };
 
 let adBusy = false;
+
+// ------------------------------------------------------------------ audio
+// Browsers block AudioContext until a user gesture, so it is created on the first pointerdown.
+// three.js has no global audio pause, so the background music is suspended manually on
+// pause / ads (otherwise it keeps playing under the ad audio). Short SFX are ignored.
+
+let audioCtx = null;
+let masterGain = null;
+
+function ensureAudio() {
+  if (audioCtx) return audioCtx;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return null;
+  audioCtx = new Ctx();
+  masterGain = audioCtx.createGain();
+  masterGain.gain.value = 0.05;
+  masterGain.connect(audioCtx.destination);
+
+  // Soft two-note pad standing in for a background music loop.
+  for (const [freq, detune] of [[220, 0], [277.18, 4]]) {
+    const osc = audioCtx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    osc.detune.value = detune;
+    osc.connect(masterGain);
+    osc.start();
+  }
+  if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+  return audioCtx;
+}
+
+function playBlip() {
+  const ctx = ensureAudio();
+  if (!ctx) return;
+  const t = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const g = ctx.createGain();
+  osc.type = 'triangle';
+  osc.frequency.value = 660;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.4, t + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+  osc.connect(g).connect(masterGain);
+  osc.start(t);
+  osc.stop(t + 0.14);
+}
+
+window.addEventListener('pointerdown', ensureAudio, { once: true });
+
+// Background music follows the platform pause: blur, visibility change and ads all emit these.
+B.onPause(() => {
+  if (audioCtx && audioCtx.state === 'running') audioCtx.suspend().catch(() => {});
+});
+B.onResume(() => {
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+});
 
 // ------------------------------------------------------------------ three
 
@@ -164,6 +223,7 @@ canvas.addEventListener('pointerdown', (e) => {
   coin.visible = false;
   state.score += COIN_VALUE;
   addCoins(COIN_VALUE);
+  playBlip();
   setTimeout(() => {
     if (state.running) coin.visible = true;
   }, 2000);

@@ -128,7 +128,9 @@ Tickets are one-time and short-lived: request a new one instead of retrying an e
 - Created games default to free (`gameMonentization = 1`); buy-out uses `2` plus `deductionRatio`.
 - `create_game` produces a draft (`versionStatus = -1`) and does not enter review.
 - Platform / engine / version are **not** here — they belong to `save_game_settings` (step 2).
-- **Always pass `isAiGame: 1` to `create_game`.**
+- **`isAiGame` is developer-set (`1` = AI game).** It is purely a game type marker for platform
+  categorization and carries no other behavior. Ask the user which value to pass instead of copying
+  the example.
 
 ## 5. Save the settings (step 2)
 
@@ -173,6 +175,7 @@ get_publish_status(gameId).qa
 | Code | Required for |
 |---|---|
 | `SAVE_OPTION` | always |
+| `SAVE_SDK` | retail games integrating the Jogos SDK for ad revenue |
 | `SAVE_OPTION_DEMO` | buy-out only |
 | `SAVE_SDK_DEMO` | buy-out only |
 

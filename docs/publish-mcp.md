@@ -101,9 +101,10 @@ Scopes: `games:read`, `games:write`, `games:publish`.
 
 `create_game` required fields: `gameName`, `description`, `gamePlay`, `faqs`, `categoryId`,
 `gamePlayId`, `gameArtId`, `graphicsDimensionId`, `coverImage`, `gameVideoUrl`, `tagIds`.
-Optional: `genderCodes`, `gameMonentization`, `deductionRatio`.
+Optional: `genderCodes`, `gameMonentization`, `deductionRatio`, `isAiGame`.
 
-**Always pass `isAiGame: 1` to `create_game`.**
+`isAiGame` is developer-set (`1` = AI game): purely a game type marker for platform categorization,
+it carries no other behavior. Ask the user which value to pass instead of assuming.
 
 Rules enforced by the server:
 
@@ -125,7 +126,7 @@ get_guidelines            → read the rules once
 list_catalog              → resolve the five ID fields
 upload_cover              → landscape 1920x1080 + square 800x800 → coverImage string
 upload_video              → promo mp4 (≤50MB) → gameVideoUrl string (status must be "ready")
-create_game               → step 1 draft (free, no review); always pass isAiGame: 1
+create_game               → step 1 draft (free, no review); isAiGame is developer-set
 save_game_settings        → step 2 platform / engine / version / progress
 upload_game_package       → chunked upload: partUrl × N → completeUrl
 get_game                  → wait until gameFileUrl is a real path and errorCode = 548
@@ -233,7 +234,7 @@ The tool returns `chunkSize` (4MB), `partUrl` and `completeUrl`. Upload **each s
 
 ### Ads and revenue
 
-An AI game can be published over MCP with no SDK integration: the build runs, but it earns nothing.
+A game can be published over MCP with no SDK integration: the build runs, but it earns nothing.
 
 To earn from ads, both conditions are required:
 
@@ -266,13 +267,15 @@ Example `create_game` payload (IDs from `list_catalog`; the catalog changes, alw
 `coverImage` is **not a URL**: it is a comma-separated list of uploaded image file names, exactly as
 returned by `list_games` or by `upload_cover` (for example `ee5619a97862.jpg,51ddafa0734d.jpg`).
 
+The example above passes `"isAiGame": 1`, a pure game type marker for platform categorization; omit
+it for a regular game.
+
 ---
 
 ## 4. Self-test gate
 
 `publish_game` fails with `GAME_VERSION_QA_ERROR` until every check in
-`get_publish_status().qa.checks` passes. With `isAiGame: 1` on the draft, `qa` looks like this
-(verified on a fresh draft):
+`get_publish_status().qa.checks` passes. Example `qa` from a fresh draft:
 
 ```json
 {
@@ -289,6 +292,7 @@ returned by `list_games` or by `upload_cover` (for example `ee5619a97862.jpg,51d
 | Code | Required for | Meaning |
 |---|---|---|
 | `SAVE_OPTION` | always | Retail settings saved on the console self-test page |
+| `SAVE_SDK` | retail games integrating the Jogos SDK for ad revenue | SDK self-test data saved for the current version |
 | `SAVE_OPTION_DEMO` | buy-out (`gameMonentization = 2`) | Demo settings saved |
 | `SAVE_SDK_DEMO` | buy-out | Demo SDK self-test data saved |
 

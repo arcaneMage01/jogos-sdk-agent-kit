@@ -77,15 +77,19 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 
 ## Audio
 
-three.js has no global audio bus. Use one `masterGain` for everything:
+three.js has no global audio bus and **no global pause for sound** (Cocos gets both from
+`cc.game.pause()`). Use one `masterGain` for everything, and pause the **background music** yourself
+in the bridge pause/resume hooks — otherwise it keeps playing under the ad audio:
 
 ```js
-JogosBridge.onPause(() => { audioCtx.suspend(); });
+JogosBridge.onPause(() => { audioCtx.suspend(); });   // or pause() the BGM <audio> element
 JogosBridge.onResume(() => { audioCtx.resume(); });
 ```
 
-Browsers require a user gesture before starting `AudioContext`; call `resume()` in the first click.
-Audio must be muted during ads — this is a hard review requirement.
+- Background music must stop for blur, visibility change **and ads** — `onPause` fires for all three.
+- Short SFX can be left alone; they finish before the ad's audio starts.
+- Browsers require a user gesture before starting `AudioContext`; create/resume it in the first click.
+- `examples/threejs-demo/main.js` shows the pattern (one `masterGain` + `onPause` / `onResume`).
 
 ## Banner
 
