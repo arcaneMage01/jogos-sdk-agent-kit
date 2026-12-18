@@ -34,6 +34,20 @@ using its material must follow these rules.
   the largest part of the loading time because C# does not run until the engine has booted.
 - **Never invent `gameFileUrl` or `coverImage` when publishing.** Both must come from a real upload
   (`upload_game_package` / `upload_cover`); never put file bytes into tool arguments.
+- **Always confirm the `isAiGame` value with the user before the first `create_game` or any first
+  submission/creation of a game on the platform.** Ask explicitly whether the game is an AI game and
+  set `isAiGame` from the user's answer (`1` = AI game; omit it for a regular game). Never assume the
+  value, copy it from an example payload, or derive it from the project. `isAiGame` is developer-set
+  and only a game type marker for platform categorization; creation is an external side effect, so do
+  not call `create_game` until the user has confirmed.
+- **Always confirm with the user whether the game integrates ads before the first `save_game_settings`
+  (step 2) or any submission to the platform** — ask this together with the `isAiGame` confirmation
+  above. Ask explicitly whether the game should enable ad
+  service, and set `isAdService` in `save_game_settings` from the user's answer (`true` only when the
+  build integrates the Jogos SDK and serves ads through it). Never assume the value, copy it from an
+  example payload, or infer it solely from the build: a game can be published without SDK ad
+  integration but then earns nothing, and only `isAdService: true` with real Jogos SDK ad integration
+  makes the in-game ad APIs work. Do not call `save_game_settings` until the user has confirmed.
 
 ## After changing code
 
