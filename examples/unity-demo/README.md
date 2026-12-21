@@ -6,7 +6,7 @@ This project has two purposes:
 2. Provide a **playable IAA demo** (`Assets/Demo/IAA`) covering rewarded/interstitial/banner/ranking/cloud save.
 
 - Unity version: **2021.3.35f1**
-- Included: `Assets/_JogosSDK/` (SDK v1.2.0) + `Assets/JogosOptimizer/` (build optimization editor tools)
+- Included: `Assets/_JogosSDK/` (SDK v1.4.0, see `JogosSDK/version.txt`) + `Assets/JogosOptimizer/` (build optimization editor tools)
 - Original package: `D:\Downloads\JogosSDK.unitypackage` (external, not in the repo)
 
 Release flow stays the same: edit `Assets/_JogosSDK/` → export `.unitypackage` from the menu → import into the
@@ -17,9 +17,9 @@ game project. **Do not ship this project as the game project itself.**
 ```
 examples/unity-demo/
 ├── Assets/
-│   ├── WebGLTemplates/Jogos/                    # Reference example: page-side init + loadingStart
-│   │   ├── index.html                           # Unity default template + jogos-boot.js
-│   │   └── TemplateData/jogos-boot.js           # SDK load, init, loadingStart, platform switch
+│   ├── WebGLTemplates/Jogos/                    # Reference example: page-first SDK preload + init
+│   │   ├── index.html                           # Unity default template + jogos-boot.js (first in head)
+│   │   └── TemplateData/jogos-boot.js           # SDK download, init, loadingStart, platform switch
 │   ├── Demo/IAA/                                # Playable IAA example (main demo, see DEMO.md)
 │   │   ├── Scenes/Loading.unity                 # StartLoad: init + load the gameplay scene
 │   │   ├── Scenes/Game.unity                    # Camera + CoinRush (UI built at runtime)
@@ -42,13 +42,13 @@ examples/unity-demo/
 
 Entry scene `Assets/Demo/IAA/Scenes/Loading.unity`:
 
-`Assets/WebGLTemplates/Jogos/TemplateData/jogos-boot.js` → `init` + `loadingStart` **before Unity boots**
-→ `StartLoad` waits for init and loads the `Game` scene → `CoinRushGame` reports `loadingEnd`
-when the game becomes playable.
+`Assets/WebGLTemplates/Jogos/TemplateData/jogos-boot.js` → `load SDK` + `init` + `loadingStart`
+**before Unity boots** (parallel with the `.wasm`/`.data` download) → `StartLoad` waits for init and
+loads the `Game` scene → `CoinRushGame` reports `loadingEnd` when the game becomes playable.
 
-`loadingStart` is page-side on purpose: Unity does not run C# until the wasm/data bundle is downloaded,
-compiled and the first scene is booted. Calling it from `StartLoad.Start()` would miss the largest part
-of the player-perceived loading time.
+Both the SDK download and the init start page-side on purpose: Unity does not run C# until the
+wasm/data bundle is downloaded, compiled and the first scene is booted, so a C#-triggered download
+would add a second serial wait at the end of the loading funnel.
 
 The `WebGLTemplates/Jogos` folder is a **reference example**, not a required template. Integrators only
 need to insert `<script src="jogos-boot.js"></script>` into their own `index.html` before the Unity
@@ -73,8 +73,10 @@ Initialization and globals:
 
 ```csharp
 JogosSDK.Init(() => { /* initialization finished */ });
+JogosSDK.Init(ready, error => { /* continue without ads instead of hanging */ });
 JogosSDK.SystemInfo;          // platform info (an empty object in the editor)
 JogosSDK.IsInitialized;
+JogosSDK.InitFailed;          // true after a failed init; InitError holds the reason
 JogosSDK.IsRunInMobile;       // detected by InputCheck; JogosSDK.MouseOrTouch can override it
 ```
 
@@ -98,25 +100,33 @@ JogosSDK.IsRunInMobile;       // detected by InputCheck; JogosSDK.MouseOrTouch c
    on resume it restores both and calls `Game.GameplayContinue()` / `Banner.RefreshBanners(true)`.
    **Do not pause again in your own scripts**, or you will fight the SDK over `timeScale`.
    The demo timer uses `Time.deltaTime`, so it freezes automatically during ads / focus loss.
-3. **`loadingStart` is page-side, `loadingEnd` is game-side** (V1.3.0):
-   - insert `<script src="jogos-boot.js"></script>` into your own `index.html` before the Unity
-     loader starts; the script calls `init` + `loadingStart`, so the reported duration includes
-     wasm/data download, wasm compile and engine boot;
-   - `Assets/WebGLTemplates/Jogos/` is a reference example only — integrators keep their own
-     template and inject the script however they prefer (template, preprocessor, post-build);
-   - `JogosSDK_Init` reuses `window.JOGOS_SDK_INIT_PROMISE`, so the later C# `JogosSDK.Init` does
-     **not** initialize the platform twice;
-   - C# does not call `LoadingStart()`; the jslib keeps `init → loadingStart → loadingEnd` ordered
-     internally, so a late `LoadingEnd` still produces a valid report;
-   - `JogosSDK.LoadingEnd()` just needs one call when the player can start playing; `Start`, after the
-     first playable scene loads, or any equivalent game-ready point is fine. The demo calls it from
-     `CoinRushGame.Start()`, or you can attach the one-line `JogosGamePlayable` component to the scene.
-     Duplicate calls are ignored.
+3. **Page-first init: the SDK download never starts in C#** (V1.4.0):
+   - `jogos-boot.js` runs as the first script in `index.html`, starts the `jogos-sdk-v1.js` request in
+     the same tick (in parallel with the Unity `.wasm`/`.data` download), calls `init('Unity')` and
+     reports `loadingStart` — all before the engine boots;
+   - `JogosSDK.Init` only consumes `window.JOGOS_SDK_INIT_PROMISE`, so it normally resolves in the
+     first frame; the jslib script tag is now a fallback for pages without the boot script;
+   - the reported loading time therefore covers wasm/data download, wasm compile and engine boot,
+     instead of a second serial wait after the engine is up;
+   - insert `<script src="jogos-boot.js"></script>` into your own `index.html` **before any
+     stylesheet and before the Unity loader**; an adopted template, preprocessor or post-build step
+     are equally valid. `Assets/WebGLTemplates/Jogos/` is a reference example only;
+   - `JogosSDK.Init(callback, onError)` reports failures instead of hanging: a failed init (offline
+     page, ad blocker, opened outside the platform) calls `onError`, the demo then loads the game
+     anyway and hides the ad entries;
+   - timeouts are bounded on every layer, because `init` has no failure path of its own when the
+     embedding host never answers `@sdk/init`: script request 10 s, `init` 12 s, and a 15 s C#
+     coroutine guard (`WaitForSecondsRealtime`) that fires `JSLibCallback_InitError` even if the
+     callback is dropped;
+   - the jslib keeps `init → loadingStart → loadingEnd` ordered internally, so a late `LoadingEnd`
+     still produces a valid report, and `JogosSDK.LoadingEnd()` is a no-op when init failed;
+   - funnel diagnostics: `window.JOGOS_BOOT = { sdkUrl, startedAt, sdkLoadedAt, initResolvedAt,
+     loadingStartedAt, error }`, printed with `?jogos_debug=1`.
 
    Recommended order (not mandatory):
 
    ```text
-   page boot: load SDK -> init -> loadingStart
+   page boot: load SDK -> init -> loadingStart      (parallel with wasm/data)
    C#:        start load -> game is playable -> loadingEnd
    ```
 
@@ -130,11 +140,17 @@ JogosSDK.IsRunInMobile;       // detected by InputCheck; JogosSDK.MouseOrTouch c
    When disabled, the page does not load the Jogos SDK, the jslib uses a no-op stub, and C# skips
    the focus-loss pause logic. Other platform SDKs can therefore drive the same build.
 
-   > Page-side `init` relies on the current SDK no longer requiring Unity's `Module/FS/IDBFS`
-   > arguments. If you ship an older SDK version, verify cloud save first; otherwise keep `init`
-   > in C# and use the page boot script only for the platform switch.
-4. **jslib loader rules**: when `location.host` matches `/\.jogos\w*\.com$/`, it loads
-   `//www<host>/sdk/jogos-sdk-v1.js`; otherwise `https://sdk.jogosfans.com/jogos-sdk-v1.js`.
+   > Page-side `init('Unity')` is safe with the current SDK: cloud save is implemented by hooking
+   > IndexedDB (`initIndexedDB(cache.db, cache.table, cache.keys)`) from the platform config, and
+   > the old `Module/FS/IDBFS` arguments are unused dead code. The jslib still forwards them when a
+   > legacy SDK is imported and those symbols exist, but never references a missing `FS`/`IDBFS`
+   > (that used to throw a `ReferenceError` and block init).
+4. **jslib loader rules**: `window.JOGOS_SDK_URL` wins when set; otherwise a `*.jogos*.com` host
+   (matched on `hostname`, so a port suffix does not break it) loads
+   `//www<root>/sdk/jogos-sdk-v1.js`, and every other host uses
+   `https://sdk.jogosfans.com/jogos-sdk-v1.js` with one retry. A failed request is never cached, so
+   a retry really downloads again.
+
 5. **`Init` returns immediately on non-Editor, non-WebGL platforms** (no callback), so device/Standalone
    builds must not wait for it.
 

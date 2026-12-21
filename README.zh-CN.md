@@ -169,7 +169,7 @@ Integrate the Jogos SDK into the current game following .agents/skills/jogos-sdk
 | three.js / PlayCanvas / Babylon | ✅ | 与 H5 相同 | `examples/threejs-demo` |
 | Cocos Creator 3.x | ✅ | 平台 TypeScript 封装 + `JogosBridge.ts` | `examples/cocos-demo` |
 | Cocos Creator 2.x | ✅ | 同一个 HTML5 SDK（API 完全一致） | 见 `jogos-cocos-integration` |
-| Unity WebGL | ✅ | `JogosSDK` 源码工程（v1.3.1）+ 页面侧 `jogos-boot.js` + 可玩 IAA 示例 | `examples/unity-demo` |
+| Unity WebGL | ✅ | `JogosSDK` 源码工程（v1.4.0）+ 页面先行 `jogos-boot.js`（引擎启动前就开始下载 SDK 并 init）+ 可玩 IAA 示例 | `examples/unity-demo` |
 
 ---
 

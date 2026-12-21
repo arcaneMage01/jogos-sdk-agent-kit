@@ -25,10 +25,20 @@ init(engine?: string, ...args: any[]): Promise<SystemInfo>
 ```
 
 - `engine`: pass `'Unity'` for Unity. Cocos and H5 usually omit it (the platform wrapper does not pass it).
-- Resolves with `SystemInfo`; rejects on failure.
+- Resolves with `SystemInfo`. It is a `postMessage` handshake with the embedding host, not a network call.
 - Calling other methods before init throws
   `460 Can only be called after the successful call of the JOGOS_SDK.init method`.
-- Call it only once; duplicate calls hit the platform again.
+- `init` is **idempotent**: the SDK caches one internal promise, so a page-side `init` plus a later
+  engine-side `init` do not hit the platform twice.
+- Extra arguments (`Module`, `FS`, `IDBFS` — the old Unity glue) are accepted but **unused**: the
+  IDBFS branch is commented out and cloud save now hooks IndexedDB generically (see
+  [data](#data-cloud-save)). Never let an integration fail because those symbols are missing.
+- **`init` has no failure path of its own in embedded mode.** When `parent !== window` it resolves
+  only after the host answers `@sdk/init`; if the host never answers, the promise stays **pending
+  forever** (the internal 10 s guard only redirects `games_*` hosts). Standalone pages (no parent,
+  or not embedded) resolve immediately with the debug `systemInfo` (`gameId: -1`).
+  → **Always race `init` with a timeout (10–15 s)** and continue without ads on timeout; otherwise a
+  loading screen that waits for the callback hangs forever.
 
 ```ts
 interface SystemInfo {
@@ -272,8 +282,14 @@ There is no dedicated method namespace; the capability lives in storage hooks:
   otherwise sync is silently incomplete.
 - H5 / Cocos: `localStorage` works normally, but reading before `init` returns empty/guest data,
   which looks like a rollback.
-- The SDK monkey-patches `Storage.prototype.setItem/removeItem/clear` and mirrors keys without the
-  `JOGOS` prefix to the host via `@sdk/cache`.
+- The SDK monkey-patches `Storage.prototype.setItem/removeItem/clear` (localStorage) and, for
+  IndexedDB, `IDBDatabase.prototype.transaction` / `IDBObjectStore.add/put/delete` — the developer
+  console returns the watched database/table/keys in `cache` and the SDK calls
+  `initIndexedDB(cache.db, cache.table, cache.keys)` during `init`. For Unity builds the
+  `/idbfs/{32-hex-hash}` path is added to the watched keys automatically, which is why
+  `/idbfs/{hash}/PlayerPrefs` syncs **without** passing `Module/FS/IDBFS` to `init`.
+- Because the hooks are installed during `init`, `init` should complete before the game writes its
+  first save; a page-side `init` (before the engine boots) is the safest ordering for Unity.
 - Writes are debounced by 1 s, and 30 s in the worst case.
 - Manual trigger is only `game.synchronizeToCloud()`, limited to once per minute.
 - There is a size limit; the console warns when close, and nothing is backed up once exceeded.

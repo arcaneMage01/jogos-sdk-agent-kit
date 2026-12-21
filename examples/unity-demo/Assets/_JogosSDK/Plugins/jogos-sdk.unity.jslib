@@ -136,6 +136,202 @@
     };
   }
 
+  /** SDK script used when the page is not served from a Jogos domain. */
+  var SDK_CDN = 'https://sdk.jogosfans.com/jogos-sdk-v1.js';
+  // A hanging request (no error event) and a handshake the embedded host never answers must both
+  // end in JSLibCallback_InitError instead of leaving C# waiting forever.
+  var SCRIPT_TIMEOUT_MS = 10000;
+  var INIT_TIMEOUT_MS = 12000;
+
+  /**
+   * Resolves the SDK script URL.
+   *
+   * location.host contains the port, which breaks a suffix match, so hostname is used.
+   * window.JOGOS_SDK_URL (usually set by the page boot script) always wins.
+   *
+   * @returns {string}
+   */
+  function sdkUrl() {
+    if (typeof window.JOGOS_SDK_URL === 'string' && window.JOGOS_SDK_URL) {
+      return window.JOGOS_SDK_URL;
+    }
+
+    var hostname = (window.location.hostname || '').toLowerCase();
+    var match = hostname.match(/(^|\.)jogos[a-z0-9]*\.com$/);
+
+    if (match) {
+      var root = match[0].charAt(0) === '.' ? match[0] : '.' + match[0];
+      return window.location.protocol + '//www' + root + '/sdk/jogos-sdk-v1.js';
+    }
+
+    return SDK_CDN;
+  }
+
+  /**
+   * Posts a callback into Unity.
+   *
+   * SendMessage is only available once the engine booted; a page-side init may resolve earlier,
+   * so a missing/closed runtime must not throw an unhandled error.
+   *
+   * @param {string} type Message type
+   * @param {*} payload Result object, string or number
+   */
+  function sendToUnity(type, payload) {
+    if (typeof SendMessage !== 'function') {
+      console.warn('[JogosSDK] Unity runtime is not ready, dropped callback "' + type + '"');
+      return;
+    }
+
+    try {
+      if (payload === undefined || payload === null) {
+        SendMessage('JogosSDKSingleton', type);
+      } else {
+        SendMessage(
+          'JogosSDKSingleton',
+          type,
+          typeof payload === 'object' ? JSON.stringify(payload) : '' + payload,
+        );
+      }
+    } catch (err) {
+      console.warn('[JogosSDK] SendMessage failed for "' + type + '":', err);
+    }
+  }
+
+  /**
+   * Downloads jogos-sdk-v1.js.
+   *
+   * The page boot script (jogos-boot.js) starts the download before Unity boots and stores the
+   * promise on window.JOGOS_SDK_LOADER, so this normally only reuses it. The script tag below is
+   * the fallback for pages that do not include the boot script (the request then starts here,
+   * after the engine boot - late, but the game still works).
+   *
+   * A rejected promise is never cached: a later retry must issue a new request.
+   *
+   * @returns {Promise<Object>}
+   */
+  function loadSdk() {
+    if (window.JOGOS_SDK) {
+      return Promise.resolve(window.JOGOS_SDK);
+    }
+
+    if (window.JOGOS_SDK_LOADER) {
+      return window.JOGOS_SDK_LOADER;
+    }
+
+    var primary = sdkUrl();
+    var urls = primary === SDK_CDN ? [primary] : [primary, SDK_CDN];
+
+    var loader = new Promise(function (resolve, reject) {
+      var index = 0;
+
+      function attempt() {
+        var url = urls[index++];
+        var script = document.createElement('script');
+        var settled = false;
+        var timer = setTimeout(function () {
+          if (settled) {
+            return;
+          }
+          settled = true;
+          next('jogos-sdk-v1.js timeout after ' + SCRIPT_TIMEOUT_MS + 'ms: ' + url);
+        }, SCRIPT_TIMEOUT_MS);
+
+        function next(reason) {
+          clearTimeout(timer);
+          if (index < urls.length) {
+            attempt();
+          } else {
+            reject(new Error(reason));
+          }
+        }
+
+        script.src = url;
+        script.async = true;
+        script.setAttribute('data-jogos-sdk', '');
+
+        script.onload = function () {
+          if (settled) {
+            return;
+          }
+          settled = true;
+          clearTimeout(timer);
+          if (window.JOGOS_SDK) {
+            resolve(window.JOGOS_SDK);
+          } else {
+            reject(new Error('"' + url + '" loaded but window.JOGOS_SDK is missing'));
+          }
+        };
+
+        script.onerror = function () {
+          if (settled) {
+            return;
+          }
+          settled = true;
+          next('Failed to load "jogos-sdk-v1.js". Please check your internet connection.');
+        };
+
+        document.head.appendChild(script);
+      }
+
+      attempt();
+    });
+
+    var cached = loader.catch(function (err) {
+      window.JOGOS_SDK_LOADER = null;
+      throw err;
+    });
+
+    window.JOGOS_SDK_LOADER = cached;
+    return cached;
+  }
+
+  /**
+   * The platform handshake only resolves: when the page is embedded but the host never answers
+   * `@sdk/init`, the promise stays pending forever. Cap it so JSLibCallback_InitError always fires.
+   *
+   * @param {Promise} promise Init promise
+   * @param {number} ms Timeout
+   * @param {string} message Error message
+   * @returns {Promise}
+   */
+  function withTimeout(promise, ms, message) {
+    return new Promise(function (resolve, reject) {
+      var timer = setTimeout(function () {
+        reject(new Error(message));
+      }, ms);
+
+      promise.then(
+        function (value) {
+          clearTimeout(timer);
+          resolve(value);
+        },
+        function (err) {
+          clearTimeout(timer);
+          reject(err);
+        },
+      );
+    });
+  }
+
+  /**
+   * Calls sdk.init for Unity.
+   *
+   * The current SDK ignores the extra arguments and hooks IndexedDB itself, so cloud save works
+   * without Emscripten helpers. Module / FS / IDBFS are only forwarded when a legacy SDK expects
+   * them and they are really in scope - referencing a missing FS/IDBFS would throw a
+   * ReferenceError and permanently block init.
+   *
+   * @param {Object} sdk window.JOGOS_SDK
+   * @returns {Promise<Object>} SystemInfo
+   */
+  function initSdkForUnity(sdk) {
+    if (typeof Module !== 'undefined' && typeof FS !== 'undefined' && typeof IDBFS !== 'undefined') {
+      return sdk.init('Unity', Module, FS, IDBFS);
+    }
+
+    return sdk.init('Unity');
+  }
+
   mergeInto(LibraryManager.library, {
   /**
    * Loads the game script.
@@ -147,29 +343,7 @@
       return Promise.resolve(disabledSdk());
     }
 
-    return (
-      window.JOGOS_SDK_LOADER ||
-      (window.JOGOS_SDK_LOADER = new Promise(function (resolve, reject) {
-        // Inject the SDK script
-        var script = document.createElement('script');
-        var match = location.host.match(/\.jogos\w*\.com$/);
-
-        script.src = match
-          ? `${location.protocol}//www${match[0]}/sdk/jogos-sdk-v1.js`
-          : 'https://sdk.jogosfans.com/jogos-sdk-v1.js';
-        script.async = true;
-
-        script.onload = resolve;
-
-        script.onerror = function () {
-          reject('Failed to load "jogos-sdk-v1.js". Please check your internet connection.');
-        };
-
-        document.head.appendChild(script);
-      }).then(function () {
-        return window.JOGOS_SDK;
-      }))
-    );
+    return loadSdk();
   },
 
   /**
@@ -181,14 +355,10 @@
   JogosSDK_wait: function (type, promise) {
     promise
       .then(function (result) {
-        if (result) {
-          SendMessage('JogosSDKSingleton', type, typeof result === 'object' ? JSON.stringify(result) : result);
-        } else {
-          SendMessage('JogosSDKSingleton', type);
-        }
+        sendToUnity(type, result);
       })
       .catch(function (err) {
-        SendMessage('JogosSDKSingleton', type + 'Error', '' + err);
+        sendToUnity(type + 'Error', '' + err);
       });
   },
 
@@ -238,13 +408,31 @@
       return;
     }
 
-    // The page boot script may have already started init before Unity booted.
-    // Reuse that promise instead of initializing the platform twice.
-    window.JOGOS_SDK_INIT_PROMISE =
-      window.JOGOS_SDK_INIT_PROMISE ||
-      _JogosSDK_load().then(function (sdk) {
-        return sdk.init('Unity', Module, FS, IDBFS);
+    // The page boot script already downloaded the SDK and started init before Unity booted
+    // (window.JOGOS_SDK_INIT_PROMISE), so this normally resolves in the first frame instead of
+    // starting a download here. A failed page-side init is retried rather than reusing a
+    // rejected promise, and the rejection is reported to C# through JSLibCallback_InitError.
+    if (!window.JOGOS_SDK_INIT_PROMISE || window.JOGOS_SDK_INIT_FAILED) {
+      window.JOGOS_SDK_INIT_FAILED = false;
+      window.JOGOS_SDK_INIT_PROMISE = withTimeout(
+        _JogosSDK_load()
+          .then(initSdkForUnity)
+          .then(function (info) {
+            if (!info) {
+              throw new Error('JOGOS_SDK.init resolved without system info (open the game through the Jogos platform)');
+            }
+            return info;
+          }),
+        INIT_TIMEOUT_MS,
+        'JOGOS_SDK.init timeout after ' + INIT_TIMEOUT_MS + 'ms',
+      ).catch(function (err) {
+        // Let a later Init call retry instead of replaying the cached failure.
+        window.JOGOS_SDK_INIT_FAILED = true;
+        window.JOGOS_SDK_INIT_PROMISE = null;
+        throw err;
       });
+    }
+
     // Let LoadingStart / LoadingEnd wait for init to finish (otherwise they throw 460)
     _JogosSDK_wait('JSLibCallback_Init', window.JOGOS_SDK_INIT_PROMISE);
   },
@@ -268,7 +456,7 @@
       return;
     }
     if (!window.JOGOS_SDK_INIT_PROMISE) {
-      console.warn('[JogosSDK] LoadingStart ignored: call JogosSDK.Init first.');
+      console.warn('[JogosSDK] loadingStart ignored: the SDK is not initialized (see JSLibCallback_InitError).');
       return;
     }
     // The page boot script already reported loadingStart before Unity booted.
@@ -298,7 +486,7 @@
       return;
     }
     if (!window.JOGOS_SDK_INIT_PROMISE) {
-      console.warn('[JogosSDK] LoadingEnd ignored: call JogosSDK.Init first.');
+      console.warn('[JogosSDK] loadingEnd ignored: the SDK is not initialized (see JSLibCallback_InitError).');
       return;
     }
     // A helper component and manual game code may both report it; send it once.
@@ -704,10 +892,27 @@
    * @callback {(message: string) => void} JSLibCallback_HasAdblockError Error callback
    */
   JogosSDK_HasAdblock: function () {
+    // AdModule probes the ad blocker while JogosSDK.Init is still starting up, and the call is
+    // only valid after init (otherwise the platform throws 460). Wait one macrotask so
+    // JogosSDK_Init has been requested, then reuse its promise and never init on our own.
+    var ready =
+      window.JOGOS_SDK_INIT_PROMISE ||
+      new Promise(function (resolve) {
+        setTimeout(resolve, 0);
+      }).then(function () {
+        return window.JOGOS_SDK_INIT_PROMISE || null;
+      });
+
     _JogosSDK_wait(
       'JSLibCallback_HasAdblock',
-      _JogosSDK_load().then(function (sdk) {
-        return sdk.ad.hasAdblock(id);
+      ready.then(function (initPromise) {
+        if (!initPromise || !window.JOGOS_SDK || !window.JOGOS_SDK.ad) {
+          throw new Error('SDK is not initialized, skipped the ad blocker probe');
+        }
+
+        // The SDK method takes no argument; the old "id" reference threw a ReferenceError
+        // on every WebGL start.
+        return window.JOGOS_SDK.ad.hasAdblock();
       }),
     );
   },

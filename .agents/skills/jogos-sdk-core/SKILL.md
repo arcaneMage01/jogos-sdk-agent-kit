@@ -52,12 +52,17 @@ await window.JOGOS_SDK.game.loadingEnd();    // recommended: when the player can
 - If you call `loadingEnd`, call it once the player can start playing. `Start` of the first playable
   scene, a scene-load-finished callback, or any equivalent game-ready point is fine; no exact-frame
   requirement, but do not report before the game is actually playable.
-- **Unity WebGL**: report `loadingStart` from the page before the Unity loader runs. Insert
-  `<script src="jogos-boot.js"></script>` into the integrator's own `index.html` (custom Unity template,
-  preprocessor, or post-build step — their choice). `examples/unity-demo/Assets/WebGLTemplates/Jogos/`
-  is only a reference example, not a requirement. C# does not execute until wasm/data download,
-  wasm compile and engine boot finish, so `StartLoad.Start()` cannot measure the real loading time.
+- **Unity WebGL**: load `jogos-sdk-v1.js` **and** call `init('Unity')` from the page, before the Unity
+  loader runs. Insert `<script src="jogos-boot.js"></script>` as the first script of the integrator's own
+  `index.html` `<head>` (before any stylesheet; custom Unity template, preprocessor or post-build step —
+  their choice). `examples/unity-demo/Assets/WebGLTemplates/Jogos/` is only a reference example, not a
+  requirement. C# does not execute until wasm/data download, wasm compile and engine boot finish, so a
+  download or `loadingStart` triggered from `StartLoad.Start()` is late by design: it adds a serial wait
+  after the engine is already up. The C# `JogosSDK.Init` only consumes the page-side promise.
   Report `loadingEnd` once the game is playable.
+- **A failed `init` must never hang the game.** Offline pages, ad blockers and games opened outside the
+  platform all fail it; pass an error callback / timeout and continue without ads.
+
 - Paid (buy-out) games: `init` must complete in the **first startup scene** and you must await the callback,
   otherwise piracy detection does not work.
 

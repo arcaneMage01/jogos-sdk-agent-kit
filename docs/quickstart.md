@@ -124,17 +124,21 @@ Full project: [`examples/cocos-demo/`](../examples/cocos-demo/) (Cocos Creator 3
 
 1. Open [`examples/unity-demo/`](../examples/unity-demo/) (Unity 2021.3) and press Play
 2. Integration code lives in `Assets/Demo/IAA/Scripts/`:
-   - `StartLoad.cs`: `JogosSDK.Init` → load the gameplay scene
+   - `StartLoad.cs`: `JogosSDK.Init(ready, onError)` → load the gameplay scene (and keep playing without
+     ads when init fails)
    - `CoinRushGame.cs`: `LoadingEnd` once the game is playable + rewarded/interstitial/banner/ranking/PlayerPrefs save
-3. Page-side loading report: add this line to **your own** `index.html`, before the Unity loader runs:
+3. Page-first SDK load: add this line to **your own** `index.html` as the first script of `<head>`,
+   before any stylesheet and before the Unity loader runs:
 
    ```html
    <script src="jogos-boot.js"></script>
    ```
 
-   `jogos-boot.js` loads the SDK and calls `init` + `loadingStart` **before Unity boots**, so the reported
-   loading time includes wasm/data download, wasm compile and engine boot. How you inject it is up to you:
-   a custom Unity template, a preprocessor, or a post-build step.
+   `jogos-boot.js` starts the `jogos-sdk-v1.js` download in the same tick (parallel with wasm/data) and
+   calls `init` + `loadingStart` **before Unity boots**. The C# `JogosSDK.Init` only consumes that
+   promise, so no download starts after the engine is up, and the reported loading time includes
+   wasm/data download, wasm compile and engine boot. How you inject it is up to you: a custom Unity
+   template, a preprocessor, or a post-build step.
    `examples/unity-demo/Assets/WebGLTemplates/Jogos/` is only a reference example; do not force integrators
    to replace their existing template with it.
 4. Business project: also put `Init` in the first scene and **do not** handle focus-loss pause yourself (the SDK does it)

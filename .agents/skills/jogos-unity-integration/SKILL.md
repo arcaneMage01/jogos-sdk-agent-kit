@@ -1,80 +1,112 @@
 ---
 name: "jogos-unity-integration"
-description: "Minimal Jogos SDK integration for Unity WebGL: page-side loadingStart, C# init/loadingEnd, rewarded and interstitial ads, PlayerPrefs cloud save, banner and ranking. Invoke when the user asks to integrate the Jogos SDK into a Unity WebGL game."
+description: "Minimal Jogos SDK integration for Unity WebGL: page-first SDK preload and init, C# init/loadingEnd, rewarded and interstitial ads, PlayerPrefs cloud save, banner and ranking. Invoke when the user asks to integrate the Jogos SDK into a Unity WebGL game."
 ---
 
 # Unity Jogos SDK Integration
 
-只做最小接入：初始化、加载时序、广告、存档、Banner、排行榜。不要引入公司内部项目流程或框架专用代码。
+Minimal integration only: init, loading order, ads, save, banner and ranking. Do not copy internal
+project pipelines or framework-specific code.
 
-## 1. 导入 SDK
+## 1. Import the SDK
 
-- 将 `Assets/_JogosSDK` 导入项目（官方 unitypackage，或从 `examples/unity-demo/Assets/_JogosSDK` 复制）。
-- 仅 WebGL 生效；Editor 下 `JogosSDK.Init` 同步回调，`SystemInfo` 是空对象，业务代码要容忍。
-- 使用 SDK 的脚本需要 `using JogosGames.Engine.SDK;`。
+- Import `Assets/_JogosSDK` (the official `.unitypackage`, or copy it from
+  `examples/unity-demo/Assets/_JogosSDK`).
+- WebGL only. In the editor `JogosSDK.Init` calls back synchronously with an empty `SystemInfo`, so
+  game code must tolerate that.
+- Scripts using the SDK need `using JogosGames.Engine.SDK;`.
 
-## 2. 页面侧 loadingStart
+## 2. Page-first load and init
 
-Unity C# 执行前还要下载 wasm/data、编译、启动引擎，`loadingStart` 必须从页面侧发起。
-在接入方**自己的** `index.html` 中、Unity loader 之前加入：
+Unity does not run C# until wasm/data is downloaded, compiled and the first scene booted. Loading
+`jogos-sdk-v1.js` from `JogosSDK.Init` therefore starts the SDK request at the end of the loading
+funnel: the player waits for Unity first and for the SDK afterwards.
+
+Start both the download and `init` from the page. In the integrator's **own** `index.html`, as the
+first script of `<head>` (before any stylesheet and before the Unity loader):
 
 ```html
 <script src="jogos-boot.js"></script>
 ```
 
-- `jogos-boot.js` 可从 `examples/unity-demo/Assets/WebGLTemplates/Jogos/TemplateData/jogos-boot.js` 复制。
-- **不要强制替换接入方现有模板**；自定义模板、预处理器、打包后处理注入都可以。
-- `examples/unity-demo/Assets/WebGLTemplates/Jogos/` 只是参考示例，不是必须使用的目录。
-- 多平台开关：`window.JOGOS_ENABLED = false`，或 URL 参数 `?jogos=0` / `?platform=<other>`。
+- Copy `jogos-boot.js` from
+  `examples/unity-demo/Assets/WebGLTemplates/Jogos/TemplateData/jogos-boot.js`.
+- The script starts the SDK request in the same tick (parallel with `.wasm`/`.data`), calls
+  `init('Unity')`, then `game.loadingStart()`. The C# side only consumes
+  `window.JOGOS_SDK_INIT_PROMISE`, so it resolves in the first frame instead of downloading.
+- **Do not force the integrator to replace the existing template**; a custom template, preprocessor
+  or post-build injection is equally valid. `examples/unity-demo/Assets/WebGLTemplates/Jogos/` is
+  only a reference example.
+- A pending stylesheet blocks script execution, so the boot script must come before `style.css`.
+- Multi-platform switch: `window.JOGOS_ENABLED = false`, or `?jogos=0` / `?platform=<other>`.
+- Funnel timestamps for debugging: `window.JOGOS_BOOT` (`sdkUrl`, `startedAt`, `sdkLoadedAt`,
+  `initResolvedAt`, `loadingStartedAt`, `error`); `?jogos_debug=1` prints them.
+- Bound every layer with a timeout: the script request (10 s), `init` (12 s) and a C# guard
+  (`WaitForSecondsRealtime`, 15 s) that fires `JSLibCallback_InitError` even if the JS callback is
+  lost. `init` only resolves: when an embedded host never answers `@sdk/init`, the promise stays
+  pending forever and the loading screen never ends.
 
-## 3. 初始化与加载时序
+## 3. Initialization and loading order
 
 ```csharp
 using JogosGames.Engine.SDK;
 
-JogosSDK.Init(() =>
-{
-    // loadingStart 已由页面侧上报，这里只等待 init 完成并加载首个可玩场景
-});
+JogosSDK.Init(
+    () =>
+    {
+        // loadingStart was already reported by the page boot script.
+        // Load the first playable scene here.
+    },
+    error =>
+    {
+        // Fail-safe: never leave the player on the loading screen.
+        Debug.LogWarning("JogosSDK init failed: " + error);
+        // Load the first playable scene anyway, without ads.
+    });
 ```
 
-- `Init` 必须先完成，其它 API 才能调用。
-- `loadingEnd` 在“玩家可以开始玩”时调用一次即可，放在 `Start`、可玩场景加载完成或游戏准备好的位置都可以，不需要精确到某一帧：
+- `Init` must complete before any other API, otherwise calls throw `460`.
+- The two-argument overload is required in practice: a failed init (offline page, ad blocker, game
+  opened outside the platform) must be reported instead of hanging.
+- `loadingEnd` is called once when the player can start playing - in `Start`, after the first
+  playable scene loads, or any equivalent game-ready point:
 
 ```csharp
-// 首个可玩场景准备好后调用一次
 JogosSDK.LoadingEnd();
 ```
 
-- 也可以直接在首个可玩场景上挂 `JogosGamePlayable` 组件（内部只有一行 `JogosSDK.LoadingEnd();`），或者手动调用；重复调用是幂等的，只会上报一次。
+- You can also attach the `JogosGamePlayable` component (only `JogosSDK.LoadingEnd();` inside) to the
+  first playable scene. Duplicate calls are idempotent, and the call is a no-op when init failed.
+- Check `JogosSDK.IsInitialized` before SDK-driven UI (ads, ranking, banner) and hide those entries
+  when init failed.
 
-## 4. 主流程 API
+## 4. Main-flow APIs
 
-### 激励广告
+### Rewarded ads
 
 ```csharp
 JogosSDK.Ad.RequestAd(
     JogosAdType.Rewarded,
     () => { /* onStarted */ },
-    error => { /* onFailed：不发奖 */ },
-    () => { /* onFinished：才发奖 */ });
+    error => { /* onFailed: never grant */ },
+    () => { /* onFinished: grant here only */ });
 ```
 
-- 只在 `onFinished` 发奖，`onError` 不发奖。
-- 一次只允许一个广告请求，请求期间禁用按钮。
+- Grant only in `onFinished`; never in `onError`.
+- One request at a time; disable the button while a request is in flight.
 
-### 插屏广告
+### Interstitial ads
 
 ```csharp
 JogosSDK.Ad.RequestAd(JogosAdType.Midgame, null, null, null);
 ```
 
-- 只在关卡结束、失败或加载时调用，不要在点击或战斗中使用。
+- Only on level end, death or load; never on clicks or during combat.
 
-### 存档
+### Save
 
-- 统一使用 `PlayerPrefs`，写完后调用 `PlayerPrefs.Save()`。
-- 只有 `PlayerPrefs` 相关 key 会自动同步；不要频繁调用 `synchronizeToCloud`。
+- Use `PlayerPrefs` and call `PlayerPrefs.Save()`.
+- Only the `PlayerPrefs` key syncs automatically; do not call `synchronizeToCloud` frequently.
 
 ```csharp
 PlayerPrefs.SetInt("coins", coins);
@@ -83,22 +115,24 @@ PlayerPrefs.Save();
 
 ### Banner
 
-- 使用 `JogosBanner` 组件或 `Resources/JogosBanner.prefab`。
-- Unity 不要调用 H5 的 `banner.requestBanner`，Web 层 banner 不会跟随 Canvas 尺寸变化。
+- Use the `JogosBanner` component or `Resources/JogosBanner.prefab`, created after init succeeded.
+- Do not call the H5 `banner.requestBanner` in Unity; a web-layer banner does not follow the canvas.
 
-### 排行榜
+### Ranking
 
 ```csharp
 JogosSDK.Game.CommitRankingData(rankName, "{\"number\":" + score + "}", success => { });
 JogosSDK.Game.OpenRankingDialog(rankName, success => { });
 ```
 
-- 榜单名和数据类型必须与开发者后台配置一致。
+- The ranking name and data type must match the developer console.
 
-## 5. 验证
+## 5. Verification
 
-- `python tools/verify_integration.py <build-dir>`：静态接入检查。
-- `python tools/jogos_test.py <build-dir>`：运行期检查 init、加载顺序、pause/resume。
-- 浏览器控制台无 `Uncaught`；如果上报加载，确认 `loadingStart` → `loadingEnd` 顺序。
-- 官方文档：<https://docs.jogos.com/guide/sdk/introduction.html>
-- 可运行示例：`examples/unity-demo/`（其 `WebGLTemplates/Jogos/` 只是参考示例）。
+- `python tools/verify_integration.py <build-dir>`: static integration scan.
+- `python tools/jogos_test.py <build-dir>`: runtime checks for init, loading order and pause/resume.
+- No `Uncaught` in the browser console; if loading is reported, confirm `loadingStart` → `loadingEnd`.
+- The Network panel must show `jogos-sdk-v1.js` requested **before** the Unity loader finishes (the
+  request must not be started by C#).
+- Official docs: <https://docs.jogos.com/guide/sdk/introduction.html>
+- Runnable example: `examples/unity-demo/` (its `WebGLTemplates/Jogos/` is only a reference example).

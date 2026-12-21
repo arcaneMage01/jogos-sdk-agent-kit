@@ -93,11 +93,12 @@ await JOGOS_SDK.game.loadingStart();
 await JOGOS_SDK.game.loadingEnd();
 ```
 
-Unity WebGL: `loadingStart` must be reported from `index.html` before the Unity loader downloads
-wasm/data (add `<script src="jogos-boot.js"></script>` to the integrator's own template; the
-`examples/unity-demo/Assets/WebGLTemplates/Jogos/` folder is only a reference example). C# runs too
-late to measure the real loading time; report `loadingEnd` once the game is playable (`Start` of the
-first playable scene or an equivalent game-ready point is fine).
+Unity WebGL: the SDK download and `loadingStart` must start from `index.html` before the Unity loader
+downloads wasm/data (add `<script src="jogos-boot.js"></script>` as the first script of the integrator's
+own template `<head>`; the `examples/unity-demo/Assets/WebGLTemplates/Jogos/` folder is only a reference
+example). C# runs too late, so `JogosSDK.Init` must only consume the page-side promise; report
+`loadingEnd` once the game is playable (`Start` of the first playable scene or an equivalent game-ready
+point is fine). A failed init must continue without ads, never hang the loading screen.
 
 - Buy-out games: finish init and await the callback in the **first startup scene** before running game logic.
 - Cloud save: the submission form must select "use the JogosSDK data module".

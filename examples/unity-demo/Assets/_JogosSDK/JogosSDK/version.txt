@@ -8,3 +8,7 @@ V1.3.0
 #Page-side loadingStart, idempotent lifecycle, window.JOGOS_ENABLED platform switch
 V1.3.1
 #Add JogosGamePlayable helper and idempotent loadingEnd
+V1.4.0
+#Page-first SDK preload (no C#-triggered download), fail-safe init callback, FS/IDBFS and hasAdblock fixes
+V1.4.1
+#Bound script request (10s), init (12s) and a C# 15s guard so a hanging handshake cannot stall loading

@@ -27,11 +27,19 @@ using its material must follow these rules.
 - **Do not debug over `file://`.** Use HTTP; `python tools/serve.py` is recommended.
 - **If you report `loadingEnd`**, call it once the player can start playing (`Start`, first playable scene,
   or an equivalent game-ready point). No exact-frame requirement, but do not report before the game is playable.
-- **For Unity WebGL, report `loadingStart` from the page** by inserting `<script src="jogos-boot.js"></script>`
-  into the integrator's own `index.html`, before the Unity loader downloads wasm/data. Do not require them
-  to adopt `Assets/WebGLTemplates/Jogos/` — that folder is only a reference example; a custom template,
+- **For Unity WebGL, load the SDK script and call `init` from the page** by inserting
+  `<script src="jogos-boot.js"></script>` into the integrator's own `index.html`, as the first script of
+  `<head>` (before any stylesheet) and before the Unity loader downloads wasm/data. The C# `JogosSDK.Init`
+  must only consume that promise: a download triggered from C# starts after wasm compile and engine boot,
+  which turns the funnel into "Unity first, SDK second". Do not require integrators to adopt
+  `Assets/WebGLTemplates/Jogos/` — that folder is only a reference example; a custom template,
   preprocessor, or post-build step is equally valid. Calling `loadingStart` from `StartLoad.Start()` misses
   the largest part of the loading time because C# does not run until the engine has booted.
+- **Never let a failed init hang the loading screen.** Unity (and any engine where `init` gates the first
+  scene) must pass an error callback / timeout and continue without ads: offline pages, ad blockers and
+  games opened outside the platform all fail init, and the player must still get into the game. `init`
+  can also stay pending forever when an embedded host never answers `@sdk/init`, so bound the script
+  request, `init` and the engine callback each with a timeout.
 - **Never invent `gameFileUrl` or `coverImage` when publishing.** Both must come from a real upload
   (`upload_game_package` / `upload_cover`); never put file bytes into tool arguments.
 - **Check the game name before creating a game or renaming one.** Call `check_game_name` and continue

@@ -3,13 +3,14 @@
   <head>
     <meta charset="utf-8">
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-    <title>Unity WebGL Player | {{{ PRODUCT_NAME }}}</title>
-    <link rel="shortcut icon" href="TemplateData/favicon.ico">
-    <link rel="stylesheet" href="TemplateData/style.css">
     <!--
-      Jogos page boot (reference example):
-      - loads jogos-sdk-v1.js and calls init/loadingStart before Unity downloads its wasm/data;
-      - the Unity C# side only reports loadingEnd when the player can actually act;
+      Jogos page boot (reference example) - keep it as the FIRST script in <head>:
+      - it starts the jogos-sdk-v1.js download in the same tick, in parallel with Unity's wasm/data,
+        so the SDK request is no longer triggered by JogosSDK.Init after the engine boot;
+      - it calls init('Unity') + game.loadingStart() before Unity boots;
+      - the C# side only consumes that promise and reports loadingEnd when the player can act;
+      - a stylesheet placed before this script would delay the download (pending CSS blocks script
+        execution), which is why the boot script comes before style.css;
       - set window.JOGOS_ENABLED = false (or append ?jogos=0) to disable Jogos on other platforms.
 
       This template is not required. Integrators only need to add the script tag below to their
@@ -17,6 +18,9 @@
       insertion works the same way.
     -->
     <script src="TemplateData/jogos-boot.js"></script>
+    <title>Unity WebGL Player | {{{ PRODUCT_NAME }}}</title>
+    <link rel="shortcut icon" href="TemplateData/favicon.ico">
+    <link rel="stylesheet" href="TemplateData/style.css">
   </head>
   <body>
     <div id="unity-container" class="unity-desktop">

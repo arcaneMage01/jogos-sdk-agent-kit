@@ -22,13 +22,15 @@ Build Settings contains only these two scenes, in the order `Loading → Game`.
 ## Main flow code
 
 `Assets/WebGLTemplates/Jogos/TemplateData/jogos-boot.js` (reference copy). In a business project, put
-`<script src="jogos-boot.js"></script>` in your own `index.html` before the Unity loader; the template
-itself is not required.
+`<script src="jogos-boot.js"></script>` in your own `index.html` **before any stylesheet and before the
+Unity loader**; the template itself is not required.
 
 ```js
-// Runs before the Unity loader. Never blocks createUnityInstance on the SDK.
-window.JOGOS_ENABLED = resolveEnabled();  // window switch / ?jogos=0 / ?platform=
-window.JOGOS_SDK_INIT_PROMISE = loadSdk().then(() => JOGOS_SDK.init('Unity'));
+// Runs before the Unity loader, as the first script of the page.
+window.JOGOS_ENABLED = resolveEnabled();        // window switch / ?jogos=0 / ?platform=
+window.JOGOS_SDK_LOADER = loadSdk();            // starts jogos-sdk-v1.js now, in parallel with wasm/data
+window.JOGOS_SDK_INIT_PROMISE = window.JOGOS_SDK_LOADER
+  .then(() => JOGOS_SDK.init('Unity'));         // handshake only, no second download in C#
 window.JOGOS_SDK_LOADING_START_PROMISE = window.JOGOS_SDK_INIT_PROMISE
   .then(() => JOGOS_SDK.game.loadingStart());
 ```
@@ -38,11 +40,14 @@ window.JOGOS_SDK_LOADING_START_PROMISE = window.JOGOS_SDK_INIT_PROMISE
 ```csharp
 private void Start()
 {
-    JogosSDK.Init(() =>               // 1. Hard requirement: must complete first
-    {
-        // 2. loadingStart was already reported by the page boot script
-        SceneManager.LoadScene(nextScene);
-    });
+    // 1. Waits for the page-side init (normally already resolved); no download is started here.
+    JogosSDK.Init(
+        () => SceneManager.LoadScene(nextScene),
+        error =>                       // 2. Fail-safe: never stay on the loading scene
+        {
+            Debug.LogWarning("JogosSDK init failed, starting without ads: " + error);
+            SceneManager.LoadScene(nextScene);
+        });
 }
 ```
 
@@ -53,7 +58,7 @@ private void Start()
 {
     // ... build the playable UI / start the first round ...
 
-    // The game is playable now; one call is enough.
+    // The game is playable now; one call is enough (no-op when init failed).
     JogosSDK.LoadingEnd();
 }
 ```
@@ -61,13 +66,21 @@ private void Start()
 - The simplest alternative: attach the `JogosGamePlayable` component to the first playable scene.
   It contains only `JogosSDK.LoadingEnd();` and can be replaced by a manual call in game code.
 - Other SDK APIs may only be called after `init` succeeds, otherwise they throw `500` / `460`.
+  When init failed (`JogosSDK.IsInitialized == false`), the demo hides the ad entries and keeps playing.
 - `loadingStart` / `loadingEnd` are **no longer mandatory**; use the order above if you report them.
-- `loadingStart` must be page-side for Unity: C# only starts after wasm/data download, wasm compile and
-  engine boot, which is the largest part of the real loading time.
+- The SDK download and `init` must be page-side for Unity: C# only starts after wasm/data download,
+  wasm compile and engine boot, which is the largest part of the real loading time. Starting the
+  request there turns the funnel into "Unity first, SDK second".
+- Every layer has a timeout, because the platform `init` only resolves and can stay pending when an
+  embedded host never answers `@sdk/init`: the SDK request 10 s, `init` 12 s, plus a 15 s C#
+  `WaitForSecondsRealtime` guard that reports `JSLibCallback_InitError` even if the JS callback is lost.
+- A pending stylesheet blocks script execution, so `jogos-boot.js` goes before `style.css`.
 - `loadingEnd` just needs to be called once when the player can start playing; `Start`, after the first
   playable scene loads, or any equivalent game-ready point is fine. The jslib keeps
   `init → loadingStart → loadingEnd` ordered even if the game reports out of order.
 - In the editor `JogosSDK.Init` calls back synchronously and `SystemInfo` is an empty object; game code must tolerate that.
+- Funnel diagnostics without extra logging: `window.JOGOS_BOOT` holds `sdkUrl`, `startedAt`,
+  `sdkLoadedAt`, `initResolvedAt`, `loadingStartedAt` and `error`; `?jogos_debug=1` prints them.
 
 ## Rebuilding scenes
 

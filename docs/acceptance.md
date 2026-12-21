@@ -13,6 +13,8 @@ Walk through every item before submitting. Each row states how to test and the e
 | 1.2 | Watch the loading process | Visible feedback; no long white screen |
 | 1.3 | If `loadingEnd` is reported, interact immediately after | Input responds; not "looks playable but clicks do nothing" |
 | 1.4 | Refresh the page 3 times | No duplicate init, no 460 |
+| 1.5 | Unity: watch the Network panel while loading | `jogos-sdk-v1.js` is requested early, in parallel with the Unity `.wasm`/`.data`, not after the engine boot by C# |
+| 1.6 | Block the SDK request (DevTools) or open the build offline, then reload | The game still starts without ads (ad entries hidden); it never stays on the loading screen |
 
 ## 2. Pause / resume
 

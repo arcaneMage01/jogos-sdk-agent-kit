@@ -14,6 +14,15 @@ namespace JogosGames.Engine.SDK
         public static bool IsShutDown { get; private set; }
 
         /// <summary>
+        /// True when init was attempted and failed (offline page, blocked script, no platform handshake).
+        /// The game should keep running without ads instead of waiting on a loading screen.
+        /// </summary>
+        public static bool InitFailed { get; private set; }
+
+        /// <summary>Reason of the last init failure, empty when init succeeded.</summary>
+        public static string InitError { get; private set; }
+
+        /// <summary>
         /// False when the page disabled Jogos (window.JOGOS_ENABLED = false / ?jogos=0).
         /// All SDK calls become no-ops, so the same build can run on other platforms.
         /// </summary>
@@ -34,6 +43,7 @@ namespace JogosGames.Engine.SDK
 
         private static bool _Debug;
         private static readonly List<Action> _InitCallbacks = new List<Action>();
+        private static readonly List<Action<string>> _InitErrorCallbacks = new List<Action<string>>();
 
         private static int _MouseOrTouch = -1;
         public static int MouseOrTouch { get { return _MouseOrTouch; } set { _MouseOrTouch = value; } }
@@ -65,6 +75,21 @@ namespace JogosGames.Engine.SDK
         /// <exception cref="Exception"></exception>
         public static void Init(Action callback)
         {
+            Init(callback, null);
+        }
+
+        /// <summary>
+        /// Initializes the SDK and reports failures.
+        ///
+        /// The page boot script (jogos-boot.js) already downloaded jogos-sdk-v1.js and called init
+        /// before Unity booted, so this normally resolves in the first frame; C# does not trigger
+        /// the SDK download anymore. When initialization cannot complete, <paramref name="onError"/>
+        /// is called instead of leaving the game on the loading screen forever.
+        /// </summary>
+        /// <param name="callback">Called once the SDK is ready.</param>
+        /// <param name="onError">Called with the failure reason so the game can continue without ads.</param>
+        public static void Init(Action callback, Action<string> onError)
+        {
 #if !UNITY_EDITOR && !UNITY_WEBGL
                 return;
 #endif
@@ -73,6 +98,11 @@ namespace JogosGames.Engine.SDK
             {
                 callback?.Invoke();
                 return;
+            }
+
+            if (onError != null)
+            {
+                _InitErrorCallbacks.Add(onError);
             }
 
 #if UNITY_WEBGL && !UNITY_EDITOR
@@ -96,6 +126,7 @@ namespace JogosGames.Engine.SDK
                 }
 
                 SystemInfo = new SystemInfo();
+                _InitErrorCallbacks.Clear();
                 callback?.Invoke();
             }
             else if (Application.platform == RuntimePlatform.WebGLPlayer)
@@ -105,21 +136,39 @@ namespace JogosGames.Engine.SDK
                     // The page disabled Jogos (other platform). Keep the C# lifecycle
                     // working, but skip the SDK handshake and focus-loss pausing.
                     IsInitialized = true;
+                    _InitErrorCallbacks.Clear();
                     callback?.Invoke();
                     return;
                 }
 
-                if (_initializationRequested)
+                // A retry after a failed attempt (JSLibCallback_InitError reset the flag)
+                // recreates the init promise on the JS side.
+                _InitCallbacks.Add(callback);
+
+                if (!_initializationRequested)
                 {
-                    _InitCallbacks.Add(callback);
-                }
-                else
-                {
-                    _InitCallbacks.Add(callback);
                     _initializationRequested = true;
+                    InitFailed = false;
+                    InitError = null;
                     _Debug = Debug.isDebugBuild;
                     JogosSDK_Init();
+                    // Last-resort guard: the JS side bounds the download and the handshake, but a
+                    // dropped SendMessage or a missing jslib would still leave the game waiting.
+                    SdkSingleton.StartCoroutine(SdkSingleton.InitTimeoutRoutine(InitTimeoutSeconds));
                 }
+            }
+        }
+
+        private const float InitTimeoutSeconds = 15f;
+
+        private IEnumerator InitTimeoutRoutine(float seconds)
+        {
+            // Realtime: the game may already be paused (Time.timeScale == 0).
+            yield return new WaitForSecondsRealtime(seconds);
+
+            if (!IsInitialized)
+            {
+                JSLibCallback_InitError("JogosSDK init timeout after " + seconds + "s");
             }
         }
 
@@ -264,6 +313,10 @@ namespace JogosGames.Engine.SDK
             SystemInfo = JsonUtility.FromJson<SystemInfo>(sysStr);
 
             IsInitialized = true;
+            InitFailed = false;
+            InitError = null;
+            _InitErrorCallbacks.Clear();
+
             _InitCallbacks.ForEach(a => a?.Invoke());
             _InitCallbacks.Clear();
             DebugLog("JSLibCallback_Init finish:" + sysStr);
@@ -272,7 +325,32 @@ namespace JogosGames.Engine.SDK
 
         public void JSLibCallback_InitError(string msg)
         {
-            DebugLog("JSLibCallback_InitError:" + msg);
+            // Without this notification the game waits forever for Init to call back
+            // (offline page, blocked script, run outside the Jogos platform).
+            // Reset the requested flag so a later Init call really retries.
+            InitFailed = true;
+            InitError = msg;
+            _initializationRequested = false;
+            _InitCallbacks.Clear();
+
+            if (SdkSingleton == null || SdkSingleton.Settings == null || !SdkSingleton.Settings.disableSdkLogs)
+            {
+                Debug.LogWarning("[JogosSDK] init failed: " + msg);
+            }
+
+            var errorCallbacks = _InitErrorCallbacks.ToArray();
+            _InitErrorCallbacks.Clear();
+            foreach (var errorCallback in errorCallbacks)
+            {
+                try
+                {
+                    errorCallback?.Invoke(msg);
+                }
+                catch (Exception e)
+                {
+                    Debug.LogException(e);
+                }
+            }
         }
 
         #endregion
@@ -392,7 +470,12 @@ namespace JogosGames.Engine.SDK
 
         public void OnApplicationFocus(bool focus)
         {
-            if (!IsEnabled || !Settings.pauseGameLostFocus)
+            // Losing focus while loading/initializing must not freeze the game:
+            // Time.timeScale = 0 would also stop coroutine-based loading and timeouts.
+            if (!IsInitialized || !IsEnabled)
+                return;
+
+            if (Settings != null && !Settings.pauseGameLostFocus)
                 return;
 
             if (focus)

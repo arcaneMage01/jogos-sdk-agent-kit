@@ -45,11 +45,17 @@ async init() {
 **Fix**: loading reports are no longer mandatory. If you want them, call `loadingStart` after `init`
 and `loadingEnd` once the game is actually playable.
 
-**Unity**: call `loadingStart` from the page before the Unity loader runs, not from `StartLoad.Start()`.
-Insert `<script src="jogos-boot.js"></script>` into your own `index.html`; the provided
-`Assets/WebGLTemplates/Jogos/` is only a reference example, and a custom template, preprocessor, or
-post-build insertion is equally valid. C# only starts after wasm/data download, wasm compile and engine
-boot; starting the report in C# makes the measured duration far shorter than the player-perceived one.
+**Unity**: start the SDK download and call `init`/`loadingStart` from the page, not from
+`StartLoad.Start()`. Insert `<script src="jogos-boot.js"></script>` as the first script of your own
+`index.html` `<head>`; the provided `Assets/WebGLTemplates/Jogos/` is only a reference example, and a
+custom template, preprocessor, or post-build insertion is equally valid. C# only starts after wasm/data
+download, wasm compile and engine boot, so a download or report started in C# both shortens the measured
+duration and adds a second wait at the end of the funnel.
+
+**Bound `init` with a timeout as well.** `init` only resolves - when the page is embedded and the host
+never answers `@sdk/init`, the promise stays pending forever (the internal 10 s guard only redirects
+`games_*` hosts), and a loading screen that awaits it hangs for good. Use 10 s for the script request,
+12 s for `init`, plus a C# guard so the game always starts without ads.
 
 ### 4. 💥 `loadingEnd` called too early
 

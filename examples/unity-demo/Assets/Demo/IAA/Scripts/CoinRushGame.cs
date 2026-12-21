@@ -69,8 +69,16 @@ namespace JogosDemo.IAA
             ShowBanner();
             StartRound();
 
+            // Init failed (offline page / ad blocker): the game stays playable, ad entries are hidden.
+            if (!JogosSDK.IsInitialized)
+            {
+                _adButton.gameObject.SetActive(false);
+                _reviveButton.gameObject.SetActive(false);
+            }
+
             // The page-side boot script already reported loadingStart before Unity booted.
             // The game is playable now, so reporting loadingEnd here is enough.
+            // No-op when init failed (the game then runs without ads).
             JogosSDK.LoadingEnd();
             Debug.Log("[JogosDemo] LoadingEnd (game is playable)");
         }
@@ -142,11 +150,14 @@ namespace JogosDemo.IAA
                 HideCoin(_coins[i]);
             }
 
-            // Ranking: leaderboard name and data type must match the developer console
-            JogosSDK.Game.CommitRankingData(rankingName, "{\"number\":" + _roundScore + "}", null);
+            if (JogosSDK.IsInitialized)
+            {
+                // Ranking: leaderboard name and data type must match the developer console
+                JogosSDK.Game.CommitRankingData(rankingName, "{\"number\":" + _roundScore + "}", null);
 
-            // Interstitial only on level end / death / load, never on clicks or during combat
-            JogosSDK.Ad.RequestAd(JogosAdType.Midgame, null, null, null);
+                // Interstitial only on level end / death / load, never on clicks or during combat
+                JogosSDK.Ad.RequestAd(JogosAdType.Midgame, null, null, null);
+            }
 
             _finalText.text = _roundScore.ToString();
             _overlay.SetActive(true);
@@ -214,7 +225,8 @@ namespace JogosDemo.IAA
         /// <summary>Always visible top-right: watch one rewarded ad and earn coins.</summary>
         private void OnWatchAdClicked()
         {
-            if (JogosSDK.Ad.AdRequestInProgress)
+            // The game also runs when init failed (offline page / ad blocker): no SDK, no ads.
+            if (!JogosSDK.IsInitialized || JogosSDK.Ad.AdRequestInProgress)
             {
                 return;
             }
@@ -241,7 +253,7 @@ namespace JogosDemo.IAA
         /// <summary>Round-over panel: watch an ad to revive for 15 seconds.</summary>
         private void OnReviveClicked()
         {
-            if (JogosSDK.Ad.AdRequestInProgress)
+            if (!JogosSDK.IsInitialized || JogosSDK.Ad.AdRequestInProgress)
             {
                 return;
             }
@@ -295,6 +307,12 @@ namespace JogosDemo.IAA
 
         private void ShowBanner()
         {
+            // The banner goes through the SDK module, which requires a finished init.
+            if (!JogosSDK.IsInitialized)
+            {
+                return;
+            }
+
             // Do not use the H5 banner.requestBanner in Unity; use the platform component
             var prefab = Resources.Load<GameObject>("JogosBanner");
             if (prefab == null)
