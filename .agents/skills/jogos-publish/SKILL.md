@@ -208,6 +208,25 @@ them from the MCP side (`qa.checks[].how` tells the user exactly what to do).
 
 ## 8. Submit
 
+Before submitting, read the current state — this matters most for a game that was submitted before:
+
+```text
+get_publish_status(gameId) → versionStatus, pendingReview, refuseMessage, qa
+```
+
+| `versionStatus` | State | Action |
+|---|---|---|
+| `-1` | draft | submit (§7 must pass) |
+| `0` / `pendingReview: true` | in review | **stop**: never submit twice |
+| `1` | approved | submit the new version after §7 |
+| `2` | rejected | read `refuseMessage`, fix, then submit |
+
+Inside "in review": a version that is still **withdrawable** (review not started) should be withdrawn
+before resubmitting, but **the MCP server has no withdraw tool yet — that branch is pending**. Until it
+exists, ask the user to withdraw in the developer console and poll `get_publish_status` until
+`versionStatus` leaves `0`; if it is **not withdrawable** (ops already reviewing), wait for `1` or `2`.
+No field reports withdrawability, so treat "unknown" as "not withdrawable".
+
 ```json
 { "gameId": 10064, "versionInfo": "V1.0.0" }
 ```
@@ -235,6 +254,9 @@ Do not poll in a tight loop; review is asynchronous.
 
 - **Never cover or upload anything before `check_game_name` returns `available: true`.** A duplicate
   name is rejected only at `create_game`, after the assets are already uploaded.
+- **Never call `publish_game` while the version is in review.** Read `get_publish_status` first;
+  `versionStatus = 0` (or `pendingReview: true`) means wait for approval/rejection, or withdraw when the
+  console allows it — there is no MCP withdraw tool yet.
 - **Do not invent `gameFileUrl` or `coverImage`.** Both must come from an upload.
 - **Do not push file bytes into tool arguments.** Use the ticket URL returned by the upload tools.
 - **Do not retry `publish_game` on `GAME_VERSION_QA_ERROR`.** The fix is the console self-test.

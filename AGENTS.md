@@ -53,6 +53,11 @@ using its material must follow these rules.
   example payload, or infer it solely from the build: a game can be published without SDK ad
   integration but then earns nothing, and only `isAdService: true` with real Jogos SDK ad integration
   makes the in-game ad APIs work. Do not call `save_game_settings` until the user has confirmed.
+- **Never submit a new version while one is still in review.** Read `get_publish_status(gameId)` before
+  `publish_game`: `versionStatus = 0` (or `pendingReview: true`) means stop and wait for approval or
+  rejection, or withdraw the pending version in the developer console when it is still withdrawable.
+  The MCP server has no withdraw tool yet — never invent one, and never retry `publish_game` on a
+  version that is already in review.
 
 ## After changing code
 

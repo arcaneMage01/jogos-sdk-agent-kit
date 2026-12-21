@@ -204,7 +204,12 @@ flowchart TD
     CG --> SG["save_game_settings - 第二步<br/>引擎 / 平台 / V1.0.0<br/>isAdService 必须先与用户确认"]
     SG --> UG["upload_game_package<br/>4MB 分片 → completeUrl"]
     UG --> GD["轮询 get_game，等 gameFileUrl 变成真实路径<br/>errorCode 548 = 成功"]
-    GD --> QA{"get_publish_status<br/>qa.checks 全部通过？"}
+    GD --> INREV{"get_publish_status<br/>是否在审核中？"}
+    INREV -->|"否"| QA{"qa.checks 全部通过？"}
+    INREV -->|"是，且可撤回"| WD["撤回待审版本<br/>MCP 撤回接口：待补充 PENDING"]
+    WD --> QA
+    INREV -->|"是，且不可撤回"| WAIT["等官方审核通过/驳回<br/>不要重复提交"]
+    WAIT --> RV
     QA -->|"否"| CS["后台自测页保存<br/>SAVE_OPTION / SAVE_SDK / demo 两项"]
     CS --> QA
     QA -->|"是"| PG["publish_game<br/>只提交审核，不会直接上线"]
@@ -221,6 +226,7 @@ flowchart TD
 | 广告 | 接 / 不接 | `save_game_settings` 的 `isAdService`；只有 `true` 且真接了 SDK 才有收益，也只有 `true` 会让自测多出 `SAVE_SDK` |
 | 两道关卡 | 通过 / 失败 | 非零退出即停；每个 FAIL 都要解释清楚再继续 |
 | `check_game_name` | 可用 / 重名 | 重名就停下、什么都不传，先换名——重名只会在后面的 `create_game` 才被拒 |
+| 已在审核中（`versionStatus = 0`） | 可撤回 / 不可撤回 | 可撤回：先撤回再提审（MCP 暂无撤回接口，先用后台撤回，再轮询到 `versionStatus` 离开 `0`）；不可撤回：只能等官方通过或驳回，绝不重复提交 |
 | `qa.checks` | 通过 / 缺项 | 缺项是后台操作（`SAVE_OPTION`、`SAVE_SDK`、demo 两项），否则 `publish_game` 返回 `GAME_VERSION_QA_ERROR` |
 | 审核 | 通过 / 驳回 | 驳回读 `refuseMessage`，修完重传新版本再提审 |
 
@@ -233,6 +239,8 @@ flowchart TD
 - 不确定 token 属于哪个开发者账号时，先调 `whoami` / `get_user_info`。
 - `check_game_name` 要在**任何**封面、视频、游戏包上传之前跑；`create_game` 提交时还会再校验一次。
 - `isAiGame`（建游戏）和 `isAdService`（第二步）必须问用户，别照抄示例。
+- 已提交过的游戏迭代：提审前先 `get_publish_status`；审核中（`versionStatus = 0`、`pendingReview: true`）
+  绝不能再提交一次——仍可撤回就去后台撤回，不可撤回就等官方通过或驳回。
 - `publish_game` 只进审核，是否上架由平台决定。
 
 ---

@@ -351,8 +351,42 @@ Documented by `get_guidelines`:
 Observed in `list_games` but **not documented**: `gameStatus = 3`. Treat unknown values as
 "check the developer console" rather than guessing.
 
-`get_publish_status` also returns `versionStatusText` / `gameStatusText` and the `qa` block;
-`get_game` returns neither.
+`get_publish_status` also returns `versionStatusText` / `gameStatusText`, the `qa` block and a
+`pendingReview` boolean (`true` while the version sits in the review flow, observed as `false` on a
+draft); `get_game` returns none of these.
+
+### 5.1 Resubmitting a new version of an already submitted game
+
+Iterating on a live or once-submitted game is not the same as the first submission: while a version is
+still in review, a second `publish_game` is refused or leaves the state ambiguous. So read
+`get_publish_status(gameId)` **before** submitting and branch on `versionStatus`:
+
+| `versionStatus` | State | What to do |
+|---|---|---|
+| `-1` | draft | Free to submit (`publish_game`) once `qa.checks` pass |
+| `0` (or `pendingReview: true`) | in review | **Do not submit.** Withdraw first if the pending version is still withdrawable, otherwise wait |
+| `1` | approved | Prepare the new build and go through the chain again |
+| `2` | rejected | Read `refuseMessage`, fix, then resubmit |
+
+Inside "in review" the platform distinguishes two cases:
+
+- **Withdrawable** — ops have not started reviewing, so the developer may withdraw the pending version
+  and submit the new build. **The MCP server exposes no withdraw tool yet, so this branch is pending.**
+  Until it lands: ask the user to withdraw in the developer console, poll
+  `get_publish_status` until `versionStatus` leaves `0`, and only then run the normal publish chain.
+- **Not withdrawable** — ops are already reviewing: do not submit. Wait until `versionStatus` becomes
+  `1` or `2`, then continue.
+
+There is no field reporting withdrawability (`canWithdraw` or similar) as of today. Check the console,
+and treat "unknown" as "not withdrawable" instead of retrying `publish_game`.
+
+Which interface to read:
+
+| Need | Call |
+|---|---|
+| Review state + `qa` gate + `pendingReview` | `get_publish_status(gameId)` — the authoritative check before any resubmission |
+| Quick version summary while uploading | `get_game(gameId)` — `version`, `versionStatus`, `errorCode`, no `qa` / `pendingReview` |
+| Find the game / scan many games | `list_games(page, size, gameName)` — aggregate `versionStatus`, `gameStatus`, `refuseMessage` |
 
 ---
 
@@ -419,9 +453,11 @@ Things to be careful about when writing client code:
 
 1. **No update/delete/version-list tools.** Renaming, re-categorizing, changing the cover of a live
    game, or listing historical versions is console-only.
-2. `engineType` has no documented enum.
-3. `gameStatus = 3` is undefined.
-4. `get_game` vs `list_games` status disagreement (see §6) is undocumented behaviour.
+2. **No withdraw tool.** Withdrawing a pending submission is console-only for now, and no field reports
+   whether a version is still withdrawable (§5.1).
+3. `engineType` has no documented enum.
+4. `gameStatus = 3` is undefined.
+5. `get_game` vs `list_games` status disagreement (see §6) is undocumented behaviour.
 
 ---
 
