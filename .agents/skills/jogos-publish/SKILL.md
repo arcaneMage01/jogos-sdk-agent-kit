@@ -18,7 +18,8 @@ Full reference, verified responses and limits: [`docs/publish-mcp.md`](../../../
 
 | Tool | Scope |
 |---|---|
-| `get_guidelines` / `list_catalog` / `list_games` / `get_game` / `get_publish_status` | games:read |
+| `get_guidelines` / `list_catalog` / `check_game_name` / `whoami` / `get_user_info` | games:read |
+| `list_games` / `get_game` / `get_publish_status` | games:read |
 | `create_game` / `upload_cover` / `upload_video` / `save_game_settings` / `upload_game_package` / `save_version` | games:write |
 | `publish_game` | games:publish |
 
@@ -61,12 +62,34 @@ the client's issuer check. Pin the metadata URL as a workaround:
 ignore or name it differently. Remove it once the server returns a spec-compliant
 `authorization_servers` issuer array.
 
-## 2. Read the rules and the ID tables
+## 2. Check the name, then read the rules and the ID tables
 
 ```text
+check_game_name()  → MANDATORY before any upload; nothing else starts first
 get_guidelines()   → naming rules, free-by-default, QA gate, status codes
 list_catalog()     → categories / gameplays / graphics / arts / tags
 ```
+
+The server only rejects a duplicate name at `create_game`, i.e. after covers, video and build are
+already uploaded. So the name is checked first, always:
+
+```jsonc
+{ "gameName": "Coin Rush" }                    // new game
+{ "gameName": "Coin Rush", "gameId": 10064 }   // existing game keeps its own name
+```
+
+```json
+{ "gameName": "Coin Rush", "available": false, "code": "DUPLICATE", "message": "<localized>" }
+```
+
+- `available: false` (`DUPLICATE`): stop, upload nothing, ask the user for another English name and
+  re-check until it is available.
+- `available: true` (`OK`): available now only; `create_game` re-validates, and any changed spelling has
+  to be checked again — keep the exact checked string.
+- Branch on `available` / `code`, never on the localized `message`.
+- Rule for the name itself: letters, digits, spaces, hyphens only, ≤ 255 characters.
+
+ID fields, all from `list_catalog`:
 
 | Field | Source array |
 |---|---|
@@ -124,7 +147,8 @@ Tickets are one-time and short-lived: request a new one instead of retrying an e
 }
 ```
 
-- English names: letters, digits, spaces, hyphens only.
+- English names: letters, digits, spaces, hyphens only, ≤ 255 characters, and the name must already
+  have returned `available: true` from `check_game_name` (§2).
 - Created games default to free (`gameMonentization = 1`); buy-out uses `2` plus `deductionRatio`.
 - `create_game` produces a draft (`versionStatus = -1`) and does not enter review.
 - Platform / engine / version are **not** here — they belong to `save_game_settings` (step 2).
@@ -209,6 +233,8 @@ Do not poll in a tight loop; review is asynchronous.
 
 ## Hard rules
 
+- **Never cover or upload anything before `check_game_name` returns `available: true`.** A duplicate
+  name is rejected only at `create_game`, after the assets are already uploaded.
 - **Do not invent `gameFileUrl` or `coverImage`.** Both must come from an upload.
 - **Do not push file bytes into tool arguments.** Use the ticket URL returned by the upload tools.
 - **Do not retry `publish_game` on `GAME_VERSION_QA_ERROR`.** The fix is the console self-test.

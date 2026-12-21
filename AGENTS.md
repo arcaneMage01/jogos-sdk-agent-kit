@@ -34,6 +34,11 @@ using its material must follow these rules.
   the largest part of the loading time because C# does not run until the engine has booted.
 - **Never invent `gameFileUrl` or `coverImage` when publishing.** Both must come from a real upload
   (`upload_game_package` / `upload_cover`); never put file bytes into tool arguments.
+- **Check the game name before creating a game or renaming one.** Call `check_game_name` and continue
+  only when it returns `available: true`; do this before uploading covers, the promo video or the
+  package, and before `create_game`. Pass `gameId` only when the developer already owns the game. A
+  changed name must be checked again, and a duplicate (`code: "DUPLICATE"`) is never something to work
+  around: stop and ask the user for another name.
 - **Always confirm the `isAiGame` value with the user before the first `create_game` or any first
   submission/creation of a game on the platform.** Ask explicitly whether the game is an AI game and
   set `isAiGame` from the user's answer (`1` = AI game; omit it for a regular game). Never assume the

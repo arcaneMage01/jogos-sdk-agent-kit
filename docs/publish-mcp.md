@@ -88,6 +88,8 @@ Scopes: `games:read`, `games:write`, `games:publish`.
 |---|---|---|
 | `get_guidelines` | games:read | Platform rules for creation/publishing (the only built-in prose) |
 | `list_catalog` | games:read | Category / gameplay / graphics / art / tag IDs |
+| `whoami` / `get_user_info` | games:read | Which developer account the token belongs to (`userId`, `account`) |
+| `check_game_name` | games:read | **Run before anything else**: is the English game name still available |
 | `list_games` | games:read | List games of the signed-in developer (`page`, `size`, `gameName`) |
 | `get_game` | games:read | Latest version summary of one game |
 | `get_publish_status` | games:read | Review/listing status **plus the self-test gate (`qa`)** |
@@ -108,7 +110,8 @@ it carries no other behavior. Ask the user which value to pass instead of assumi
 
 Rules enforced by the server:
 
-- English game names may only contain letters, digits, spaces and hyphens.
+- English game names may only contain letters, digits, spaces and hyphens, up to 255 characters.
+- **A name must pass `check_game_name` before it is used** (see §2.1).
 - Games created over MCP default to free (`gameMonentization = 1`); buy-out uses `2` plus `deductionRatio`.
 - **Version numbers are set in `save_game_settings`.** Always pass `"V1.0.0"` (format `V1.0.1`); MCP only
   prepares the draft. The real version bump happens in the developer console at submission time.
@@ -117,6 +120,31 @@ Rules enforced by the server:
 - `publish_game` does **not** put the game live; it only enters review.
 - Never put file bytes into tool arguments — the upload tools return a URL and the bytes are POSTed there.
 
+### 2.1 Check the game name first (mandatory)
+
+A duplicate name is only rejected at `create_game`, which is **after** the covers, the promo video and
+the build have already been uploaded. So the name must be checked first, every time:
+
+```jsonc
+{ "gameName": "Coin Rush" }                      // new game
+{ "gameName": "Coin Rush", "gameId": 10064 }     // renaming an existing game: exclude itself
+```
+
+```json
+{ "gameName": "Coin Rush", "available": false, "code": "DUPLICATE", "message": "..." }
+```
+
+- `available: false` (`code: DUPLICATE`): **stop**. Do not prepare or upload any asset. Ask the user
+  for another name and check again until it is available.
+- `available: true` (`code: OK`): available right now only. `create_game` validates again at submit
+  time, and any changed spelling must be checked again — keep the exact string that was checked.
+- `gameId` excludes that game from the duplicate check, so an existing game can keep its own name;
+  omit it when creating. There is still no rename tool (§7) — renaming stays in the console.
+- `message` is localized prose: branch on `available` / `code` only.
+
+If a client's tool list does not show `check_game_name`, refresh the MCP connection — do not skip the
+check and do not guess.
+
 ---
 
 ## 3. Happy path
@@ -124,6 +152,7 @@ Rules enforced by the server:
 ```text
 get_guidelines            → read the rules once
 list_catalog              → resolve the five ID fields
+check_game_name           → must be available before any upload or draft
 upload_cover              → landscape 1920x1080 + square 800x800 → coverImage string
 upload_video              → promo mp4 (≤50MB) → gameVideoUrl string (status must be "ready")
 create_game               → step 1 draft (free, no review); isAiGame is developer-set
@@ -328,6 +357,13 @@ Observed in `list_games` but **not documented**: `gameStatus = 3`. Treat unknown
 ---
 
 ## 6. Verified response shapes
+
+`check_game_name` (taken and free names respectively):
+
+```json
+{ "gameName": "jjjj", "available": false, "code": "DUPLICATE", "message": "<localized>" }
+{ "gameName": "Zebra Sprint Quest 2026", "available": true, "code": "OK", "message": "<localized>" }
+```
 
 `list_games` (page 1, size 10):
 

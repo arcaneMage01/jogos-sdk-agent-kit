@@ -243,15 +243,17 @@ exposes an MCP server for that half of the job:
 https://www.jogos.com/api/mcp           # production
 ```
 
-Ten tools, three scopes (`games:read` / `games:write` / `games:publish`):
+Fifteen tools, three scopes (`games:read` / `games:write` / `games:publish`):
 
 ```text
-get_guidelines → list_catalog → upload_cover → create_game
+get_guidelines → list_catalog → check_game_name → upload_cover → create_game
               → upload_game_package → get_publish_status (qa) → publish_game
 ```
 
-Four things to know before you start:
+Five things to know before you start:
 
+- **check the game name first**: `check_game_name` must return `available: true` before any cover,
+  video or package is uploaded — a duplicate is only rejected later, at `create_game`
 - uploads are **two-step tickets**: the tools return a one-time URL and the bytes are POSTed there,
   never passed as tool arguments
 - `publish_game` submits for review only; it never publishes directly

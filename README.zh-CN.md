@@ -242,15 +242,17 @@ python tools/jogos_test.py dist --headful --json report.json
 https://www.jogos.com/api/mcp           # production
 ```
 
-十个工具、三个权限范围（`games:read` / `games:write` / `games:publish`）：
+十五个工具、三个权限范围（`games:read` / `games:write` / `games:publish`）：
 
 ```text
-get_guidelines → list_catalog → upload_cover → create_game
+get_guidelines → list_catalog → check_game_name → upload_cover → create_game
               → upload_game_package → get_publish_status (qa) → publish_game
 ```
 
-开始前需要知道四件事：
+开始前需要知道五件事：
 
+- **先查游戏名**：在传任何封面、视频、游戏包之前，`check_game_name` 必须返回 `available: true`；
+  重名只会在后面的 `create_game` 才被拒，那时物料已经白传了
 - 上传是**两步票据**：工具返回一次性 URL，文件字节 POST 到该 URL，绝不要把字节放进工具参数
 - `publish_game` 仅提交审核，不会直接发布
 - 提审会被后台自测拦截（`qa.checks`）：`SAVE_OPTION`，买断制游戏还需 demo 两项；
