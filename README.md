@@ -171,6 +171,71 @@ Integrate the Jogos SDK into the current game following .agents/skills/jogos-sdk
 
 ---
 
+## End-to-end flow (integration → review)
+
+One picture for the whole path: integrate the SDK, clear the two gates, prepare the assets, then create
+and submit the game over MCP. Every diamond is a real branch where the flow can stop.
+
+```mermaid
+flowchart TD
+    START(["Game is ready to integrate"]) --> ENG{"Engine?"}
+    ENG -->|"H5 / three.js / Cocos 2.x-3.x"| SK["engine skill jogos-ENGINE-integration<br/>+ jogos-sdk-core"]
+    ENG -->|"Unity WebGL"| UNI["examples/unity-demo<br/>+ page-side jogos-boot.js"]
+    SK --> CORE
+    UNI --> CORE
+    CORE["init → loadingStart → playable → loadingEnd<br/>ads / ranking / save / banner / IAP"]
+    CORE --> ADS{"Serve ads through the SDK?"}
+    ADS -->|"yes"| ADSY["isAdService: true<br/>qa gate adds SAVE_SDK, ad revenue on"]
+    ADS -->|"no"| ADSN["isAdService: false<br/>publishes fine, earns nothing"]
+    ADSY --> GATE
+    ADSN --> GATE
+    GATE["Two gates<br/>python tools/verify_integration.py<br/>python tools/jogos_test.py"]
+    GATE -->|"FAIL"| FIX["Fix the build and re-run"]
+    FIX --> GATE
+    GATE -->|"PASS"| ZIP["Web build as .zip<br/>first bundle PC 50MB / mobile 25MB, total 500MB"]
+    ZIP --> ART["Assets: covers 1920x1080 + 800x800, each max 2MB<br/>promo mp4 max 50MB, English name chosen"]
+    ART --> NAME{"check_game_name"}
+    NAME -->|"DUPLICATE"| RN["Ask the user for another English name"]
+    RN --> NAME
+    NAME -->|"available: true"| UP["upload_cover + upload_video<br/>video status must be ready"]
+    UP --> CG["create_game - step 1<br/>confirm isAiGame with the user"]
+    CG --> SG["save_game_settings - step 2<br/>engine / platforms / V1.0.0<br/>confirm isAdService with the user"]
+    SG --> UG["upload_game_package<br/>4MB chunks → completeUrl"]
+    UG --> GD["get_game until gameFileUrl is a real path<br/>errorCode 548 = success"]
+    GD --> QA{"get_publish_status<br/>all qa.checks passed?"}
+    QA -->|"no"| CS["Console self-test page<br/>SAVE_OPTION / SAVE_SDK / demo pair"]
+    CS --> QA
+    QA -->|"yes"| PG["publish_game<br/>submits for review only"]
+    PG --> RV{"Review result"}
+    RV -->|"approved"| LIVE(["Listed on the store"])
+    RV -->|"rejected"| FIX
+```
+
+The branches, and what to do at each one:
+
+| Branch | Outcome | Action |
+|---|---|---|
+| Engine | H5 / three.js / Cocos / Unity | Read the matching engine skill — the API is identical, the wrapper is not |
+| Ads | yes / no | `isAdService` in `save_game_settings`; only `true` + real SDK integration earns, and only `true` adds `SAVE_SDK` to the gate |
+| Gates | PASS / FAIL | Non-zero exit means stop; explain every FAIL before continuing |
+| `check_game_name` | `available` / `DUPLICATE` | Duplicate: stop, upload nothing, get another name — a duplicate is only rejected later at `create_game` |
+| `qa.checks` | pass / missing | Missing items are console work (`SAVE_OPTION`, `SAVE_SDK`, demo pair); `publish_game` answers `GAME_VERSION_QA_ERROR` |
+| Review | approved / rejected | Rejected: read `refuseMessage`, fix, upload a new version and resubmit |
+
+Stage references: integration → [docs/main-flow.md](docs/main-flow.md) · gates →
+[docs/acceptance.md](docs/acceptance.md) · publish → [docs/publish-mcp.md](docs/publish-mcp.md) and
+[.agents/skills/jogos-publish/SKILL.md](.agents/skills/jogos-publish/SKILL.md).
+
+### Notes that keep the flow honest
+
+- `whoami` / `get_user_info` first when you are not sure which developer account the token belongs to.
+- `check_game_name` runs **before** any cover, video or package upload, and `create_game` re-validates
+  the name once more.
+- Confirm `isAiGame` (create) and `isAdService` (settings) with the user; never copy them from the example.
+- `publish_game` only enters review. Going live is the platform's decision.
+
+---
+
 ## Before submission
 
 Two gates: a static scan of the build output, and a runtime test in a real browser. Both exit

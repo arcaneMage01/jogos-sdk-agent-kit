@@ -173,6 +173,70 @@ Integrate the Jogos SDK into the current game following .agents/skills/jogos-sdk
 
 ---
 
+## 完整流程（接入 → 提审上架）
+
+一张图看完整条路径：接入 SDK → 过两道关卡 → 备好物料 → 通过 MCP 建游戏并提审。图中每个菱形都是真实的
+分支，走错就会卡住。
+
+```mermaid
+flowchart TD
+    START(["游戏准备接入"]) --> ENG{"引擎？"}
+    ENG -->|"H5 / three.js / Cocos 2.x-3.x"| SK["对应引擎技能 jogos-ENGINE-integration<br/>+ jogos-sdk-core"]
+    ENG -->|"Unity WebGL"| UNI["examples/unity-demo<br/>+ 页面侧 jogos-boot.js"]
+    SK --> CORE
+    UNI --> CORE
+    CORE["init → loadingStart → 可玩 → loadingEnd<br/>广告 / 排行榜 / 存档 / Banner / 内购"]
+    CORE --> ADS{"用 SDK 接广告？"}
+    ADS -->|"接"| ADSY["isAdService: true<br/>自测多一项 SAVE_SDK，有广告收益"]
+    ADS -->|"不接"| ADSN["isAdService: false<br/>照样能上架，但没有收益"]
+    ADSY --> GATE
+    ADSN --> GATE
+    GATE["两道关卡<br/>python tools/verify_integration.py<br/>python tools/jogos_test.py"]
+    GATE -->|"失败"| FIX["修复构建并重跑"]
+    FIX --> GATE
+    GATE -->|"通过"| ZIP["打包成 .zip<br/>首包 PC 50MB / 移动 25MB，总计 500MB"]
+    ZIP --> ART["物料：封面 1920x1080 + 800x800，单张上限 2MB<br/>宣传 mp4 上限 50MB，并定好英文名"]
+    ART --> NAME{"check_game_name 查重"}
+    NAME -->|"DUPLICATE 重名"| RN["让用户换一个英文名"]
+    RN --> NAME
+    NAME -->|"available: true"| UP["upload_cover + upload_video<br/>视频 status 必须为 ready"]
+    UP --> CG["create_game - 第一步<br/>isAiGame 必须先与用户确认"]
+    CG --> SG["save_game_settings - 第二步<br/>引擎 / 平台 / V1.0.0<br/>isAdService 必须先与用户确认"]
+    SG --> UG["upload_game_package<br/>4MB 分片 → completeUrl"]
+    UG --> GD["轮询 get_game，等 gameFileUrl 变成真实路径<br/>errorCode 548 = 成功"]
+    GD --> QA{"get_publish_status<br/>qa.checks 全部通过？"}
+    QA -->|"否"| CS["后台自测页保存<br/>SAVE_OPTION / SAVE_SDK / demo 两项"]
+    CS --> QA
+    QA -->|"是"| PG["publish_game<br/>只提交审核，不会直接上线"]
+    PG --> RV{"审核结果"}
+    RV -->|"通过"| LIVE(["商店上架"])
+    RV -->|"驳回"| FIX
+```
+
+各分支对应动作：
+
+| 分支 | 走向 | 处理方式 |
+|---|---|---|
+| 引擎 | H5 / three.js / Cocos / Unity | 读对应引擎技能——API 一致，封装不同 |
+| 广告 | 接 / 不接 | `save_game_settings` 的 `isAdService`；只有 `true` 且真接了 SDK 才有收益，也只有 `true` 会让自测多出 `SAVE_SDK` |
+| 两道关卡 | 通过 / 失败 | 非零退出即停；每个 FAIL 都要解释清楚再继续 |
+| `check_game_name` | 可用 / 重名 | 重名就停下、什么都不传，先换名——重名只会在后面的 `create_game` 才被拒 |
+| `qa.checks` | 通过 / 缺项 | 缺项是后台操作（`SAVE_OPTION`、`SAVE_SDK`、demo 两项），否则 `publish_game` 返回 `GAME_VERSION_QA_ERROR` |
+| 审核 | 通过 / 驳回 | 驳回读 `refuseMessage`，修完重传新版本再提审 |
+
+各阶段细节：接入 → [docs/main-flow.md](docs/main-flow.md)；关卡 → [docs/acceptance.md](docs/acceptance.md)；
+发布 → [docs/publish-mcp.md](docs/publish-mcp.md) 与
+[.agents/skills/jogos-publish/SKILL.md](.agents/skills/jogos-publish/SKILL.md)。
+
+### 几条容易踩的说明
+
+- 不确定 token 属于哪个开发者账号时，先调 `whoami` / `get_user_info`。
+- `check_game_name` 要在**任何**封面、视频、游戏包上传之前跑；`create_game` 提交时还会再校验一次。
+- `isAiGame`（建游戏）和 `isAdService`（第二步）必须问用户，别照抄示例。
+- `publish_game` 只进审核，是否上架由平台决定。
+
+---
+
 ## 提交前检查
 
 两道关卡：对构建产物做静态扫描，以及在真实浏览器里做运行时测试。任一项需要修复时都会以非零码退出。
