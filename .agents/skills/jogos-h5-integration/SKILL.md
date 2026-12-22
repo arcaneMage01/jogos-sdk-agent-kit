@@ -5,32 +5,54 @@ description: Integrate the Jogos SDK into vanilla H5 / Canvas / Phaser / Constru
 
 # Integrate Jogos SDK into H5 games
 
+> **SDK integration and the lifecycle are mandatory for every published game — only ad serving is
+> optional.** Before changing code, confirm with the user whether the game serves ads (never guess).
+> `isAdService` is linked to that initial ads confirmation: ads confirmed ⇒ MUST be enabled (`true`); ads
+> declined ⇒ does not need to be enabled, but still load the SDK and run `init` → `loadingStart` →
+> `loadingEnd`.
+
 Read `jogos-sdk-core` first (lifecycle, ad semantics, save rules). This file only covers H5 specifics.
 
-## Recommended: use the shared bridge
+## Recommended: page-first boot + shared bridge
 
-`shared/jogos-bridge.js` already handles: dynamic SDK loading, singleton init, lifecycle,
-blur/focus pause, ad in-flight lock and throttling, banner containers, localStorage saves and
-`?mock=1` offline mode.
+`shared/jogos-boot.js` starts the SDK download in `<head>` and runs `init` + `loadingStart` on
+`DOMContentLoaded`, in parallel with your game assets. `shared/jogos-bridge.js` then handles:
+singleton reuse, lifecycle, blur/focus pause, ad in-flight lock and throttling, banner containers,
+localStorage saves and `?mock=1` offline mode.
 
 ```html
-<script src="shared/jogos-bridge.js"></script>
-<script src="./game.js"></script>
+<head>
+  <!-- FIRST script in <head>, before stylesheets and game scripts -->
+  <script src="shared/jogos-boot.js"></script>
+</head>
+<body>
+  ...
+  <script src="shared/jogos-bridge.js"></script>
+  <script src="./game.js"></script>
+</body>
 ```
 
 ```js
-// game.js
+// game.js — start the SDK boot reference and load assets in parallel
 (async () => {
-  const info = await JogosBridge.boot({ debug: true, savePrefix: 'mygame.' });
-  if (!info) return;                    // boot already falls back to mock
+  const bootPromise = JogosBridge.boot({ debug: true, savePrefix: 'mygame.' });
 
-  await loadMyAssets();                 // your own assets
-  await JogosBridge.loadingEnd();       // after the game is truly playable
+  await loadMyAssets();                 // your own assets, in parallel with SDK download/init
+
+  const info = await bootPromise;       // init + loadingStart already ran page-side
+  if (!info) return;                    // boot already falls back to mock when needed
+
+  await JogosBridge.loadingEnd();       // required: after the game is truly playable
 
   JogosBridge.showBanner(document.getElementById('banner-slot'));
   startGame();
 })();
 ```
+
+Do **not** download or initialize the SDK from game code after the engine has booted; that makes the
+loading funnel serial. If you cannot include `jogos-boot.js`, at minimum start the script request from
+`index.html` and call `init()` + `loadingStart()` inside
+`document.addEventListener('DOMContentLoaded', ...)`.
 
 Freeze game logic with `JogosBridge.isPaused` (the bridge sets it on blur and during ads):
 
@@ -71,23 +93,28 @@ ignore `focus` / `visibilitychange` resume events while an ad is in flight.
 
 ## Manual integration without the bridge
 
-You must implement init / pause-resume / ads yourself (loading reports are optional; if used, follow the recommended order):
+You must implement init / pause-resume / ads yourself (all games also require the mandatory loading lifecycle).
+Still keep the SDK download page-first: do **not** download the SDK from game code after the game starts.
+
+```html
+<!-- index.html <head>, before stylesheets and game scripts (starts the SDK download now) -->
+<script src="shared/jogos-boot.js"></script>
+```
 
 ```js
-// 1. Load (inside body, before your game script)
-// <script src="https://www.jogos.com/sdk/jogos-sdk-v1.js"></script>
+// 1. The page boot starts the download in <head> and calls init + loadingStart on DOMContentLoaded.
+//    Game code only consumes window.JOGOS_SDK_BOOT_PROMISE, or if you write the boot yourself:
+//    document.addEventListener('DOMContentLoaded', async () => {
+//      await window.JOGOS_SDK.init();                  // init only once
+//      await window.JOGOS_SDK.game.loadingStart();     // required: right after init
+//    });
 
-// 2. Init singleton
-let inited;
-function ready() { return inited || (inited = window.JOGOS_SDK.init()); }
-
-// 3. Recommended (not mandatory): loadingStart after init, loadingEnd when playable
-await ready();
-await JOGOS_SDK.game.loadingStart();
+// 2. Load assets in parallel with the page boot, then await the boot promise
 await loadAssets();
-await JOGOS_SDK.game.loadingEnd();
+const info = await window.JOGOS_SDK_BOOT_PROMISE;
+await window.JOGOS_SDK.game.loadingEnd();             // required: when playable
 
-// 4. Pause/resume (always paired)
+// 3. Pause/resume (always paired)
 let paused = false;
 window.addEventListener('blur', () => {
   if (paused || !gameReady) return;
@@ -98,7 +125,7 @@ window.addEventListener('focus', () => {
   paused = false; JOGOS_SDK.game.continuePlay(); game.resume(); unmuteAll(); hidePauseOverlay();
 });
 
-// 5. Rewarded ad — ads do not fire window blur, so pause/resume is driven by the ad callbacks
+// 4. Rewarded ad — ads do not fire window blur, so pause/resume is driven by the ad callbacks
 let adInFlight = false;
 function showRewarded() {
   return new Promise((resolve) => {
@@ -184,7 +211,9 @@ python tools/jogos_test.py examples/h5-canvas --root .   # automated runtime gat
 ```
 
 - [ ] `init` resolves and no localStorage access happens before it
-- [ ] After reload, `loadingStart` / `loadingEnd` each appear once
+- [ ] `jogos-sdk-v1.js` is requested from `<head>` and `init` + `loadingStart` run on
+      `DOMContentLoaded` (parallel with the game assets, not after the game has booted)
+- [ ] After reload, required `loadingStart` / `loadingEnd` each appear once
 - [ ] Switching tabs shows the overlay and freezes the game; switching back resumes
 - [ ] Rewards are granted only after the rewarded ad finishes; cancel/failure grants nothing
 - [ ] Repeated ad clicks do not stack dialogs

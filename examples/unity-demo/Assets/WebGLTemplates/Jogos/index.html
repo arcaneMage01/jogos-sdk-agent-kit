@@ -7,8 +7,9 @@
       Jogos page boot (reference example) - keep it as the FIRST script in <head>:
       - it starts the jogos-sdk-v1.js download in the same tick, in parallel with Unity's wasm/data,
         so the SDK request is no longer triggered by JogosSDK.Init after the engine boot;
-      - it calls init('Unity') + game.loadingStart() before Unity boots;
-      - the C# side only consumes that promise and reports loadingEnd when the player can act;
+      - on DOMContentLoaded it calls init('Unity') + game.loadingStart() while Unity is still loading;
+      - the C# side consumes that promise (JogosSDK.Init is still required to initialize the C# SDK
+        state/singleton) and reports loadingEnd when the player can act;
       - a stylesheet placed before this script would delay the download (pending CSS blocks script
         execution), which is why the boot script comes before style.css;
       - set window.JOGOS_ENABLED = false (or append ?jogos=0) to disable Jogos on other platforms.

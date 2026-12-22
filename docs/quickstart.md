@@ -4,6 +4,12 @@ Pick one of the paths below; the shared contract is identical. Read
 [`../.agents/skills/jogos-sdk-core/SKILL.md`](../.agents/skills/jogos-sdk-core/SKILL.md) first.
 The main flow (ads / banner / ranking / cloud save / IAP dedupe) is in [`main-flow.md`](main-flow.md).
 
+> **SDK integration is mandatory for every game published on the platform — serving ads is optional.**
+> Every game must load the SDK and complete `init` → `loadingStart` → `loadingEnd`, including a free
+> game that serves no ads. Before changing code, confirm with the user whether the game will serve
+> ads (never guess); if no, skip the ad calls and leave `isAdService` off (not needed — it is linked to
+> that initial ads confirmation), but the mandatory SDK integration and lifecycle still apply.
+
 ---
 
 ## 0. Find your project type
@@ -19,14 +25,17 @@ The main flow (ads / banner / ranking / cloud save / IAP dedupe) is in [`main-fl
 
 ## A. H5 games
 
-### A1. Load the SDK
+### A1. Load the SDK (page-first)
 
 ```html
-<!-- Inside body, before your game script -->
-<script src="https://www.jogos.com/sdk/jogos-sdk-v1.js"></script>
+<!-- index.html <head>, FIRST script before stylesheets and game scripts -->
+<script src="shared/jogos-boot.js"></script>
 ```
 
-Or use the repo bridge (recommended: handles loading, pause, ads and saves):
+`shared/jogos-boot.js` starts the `jogos-sdk-v1.js` download in the same tick (parallel with your
+assets) and calls `init()` + `loadingStart()` on `DOMContentLoaded`.
+
+Also include the repo bridge (recommended: handles lifecycle, pause, ads and saves):
 
 ```html
 <script src="shared/jogos-bridge.js"></script>
@@ -35,19 +44,23 @@ Or use the repo bridge (recommended: handles loading, pause, ads and saves):
 ### A2. Boot
 
 ```js
-// Raw integration (loading reports are recommended, not mandatory)
-const info = await window.JOGOS_SDK.init();
-await window.JOGOS_SDK.game.loadingStart();   // recommended: after init
-await loadAssets();
-await window.JOGOS_SDK.game.loadingEnd();     // recommended: first bundle + first scene loaded
+// With the page boot (shared/jogos-boot.js in <head>) + assets loaded in parallel
+const bootPromise = JogosBridge.boot({ debug: true, savePrefix: 'mygame.' });
+await loadAssets();                            // parallel with SDK download / init
+const info = await bootPromise;
+if (!info) return;
+await JogosBridge.loadingEnd();                // required: when the player can act
 ```
 
 ```js
-// With the bridge
-const info = await JogosBridge.boot({ debug: true, savePrefix: 'mygame.' });
+// Raw integration without the bridge (the page boot still does init + loadingStart on DOMContentLoaded)
 await loadAssets();
-await JogosBridge.loadingEnd();
+const info = await window.JOGOS_SDK_BOOT_PROMISE;
+await window.JOGOS_SDK.game.loadingEnd();      // required: first bundle + first scene loaded
 ```
+
+Do not download or initialize the SDK from game code after the engine has booted: that makes the
+loading funnel serial (engine first, SDK afterwards).
 
 ### A3. Pause / resume
 
@@ -102,19 +115,25 @@ Full example: [`examples/threejs-demo/`](../examples/threejs-demo/).
 ## C. Cocos Creator
 
 1. Copy `examples/cocos-demo/assets/scripts/jogos/` into your project
-2. First-scene script:
+2. Page-first boot: copy `examples/cocos-demo/build-templates/web-mobile/` (`index.html` +
+   `jogos-boot.js`) into your project's `build-templates/web-mobile/` (for Web Desktop previews, use
+   `build-templates/web-desktop/` too). `<script src="jogos-boot.js"></script>` must be the first
+   script in `<head>`, before any stylesheet.
+3. First-scene script:
 
 ```ts
-// boot() performs init + loadingStart internally
-const ok = await JogosBridge.boot();
+// The page boot (jogos-boot.js) already starts the SDK download and runs init + loadingStart on
+// DOMContentLoaded; boot() only waits for those promises.
+const bootPromise = JogosBridge.boot();
+await this.loadAssets();          // runs in parallel with the SDK boot
+const ok = await bootPromise;
 if (!ok) return;
-await this.loadAssets();
-await JogosBridge.loadingEnd();   // when the player can act
+await JogosBridge.loadingEnd();   // required: when the player can act
 ```
 
-3. Ads: `await JogosBridge.showRewarded()` (true only on `onfinished`)
-4. Banner: drop `BannerUI.prefab` into the scene and set its size
-5. Build Web Mobile and upload the whole zip
+4. Ads: `await JogosBridge.showRewarded()` (true only on `onfinished`)
+5. Banner: drop `BannerUI.prefab` into the scene and set its size
+6. Build Web Mobile and upload the whole zip
 
 Full project: [`examples/cocos-demo/`](../examples/cocos-demo/) (Cocos Creator 3.8.7).
 
@@ -134,13 +153,13 @@ Full project: [`examples/cocos-demo/`](../examples/cocos-demo/) (Cocos Creator 3
    <script src="jogos-boot.js"></script>
    ```
 
-   `jogos-boot.js` starts the `jogos-sdk-v1.js` download in the same tick (parallel with wasm/data) and
-   calls `init` + `loadingStart` **before Unity boots**. The C# `JogosSDK.Init` only consumes that
-   promise, so no download starts after the engine is up, and the reported loading time includes
-   wasm/data download, wasm compile and engine boot. How you inject it is up to you: a custom Unity
-   template, a preprocessor, or a post-build step.
-   `examples/unity-demo/Assets/WebGLTemplates/Jogos/` is only a reference example; do not force integrators
-   to replace their existing template with it.
+   `jogos-boot.js` starts the `jogos-sdk-v1.js` download in the same tick (parallel with wasm/data),
+   then on `DOMContentLoaded` calls `init('Unity')` + `loadingStart()` **while Unity is still
+   loading**. The C# `JogosSDK.Init` consumes that promise (no second download) and performs the
+   required C#-side initialization (singleton/modules, `SystemInfo`, `IsInitialized`/`IsEnabled`), so
+   keep it in the first scene. How you inject it is up to you: a custom Unity template, a preprocessor,
+   or a post-build step. `examples/unity-demo/Assets/WebGLTemplates/Jogos/` is only a reference example; do not force
+   integrators to replace their existing template with it.
 4. Business project: also put `Init` in the first scene and **do not** handle focus-loss pause yourself (the SDK does it)
 5. Banner uses the `JogosBanner` component / `Resources/JogosBanner.prefab`, never the H5 API
 6. Multi-platform build: switch with `window.JOGOS_ENABLED = false` before the boot script, or append

@@ -28,8 +28,11 @@ namespace JogosDemo.IAA
         {
             Debug.Log("[JogosDemo] Init JogosSDK");
 
-            // 1. Wait for the initialization started by the page boot script.
-            //    loadingStart was already reported there, before the wasm/data download.
+            // 1. Page boot already downloaded jogos-sdk-v1.js and called JS SDK init/loadingStart.
+            //    JogosSDK.Init is still required on the C# side: it consumes that page-side promise,
+            //    creates the singleton/modules, receives SystemInfo and sets IsInitialized/IsEnabled.
+            //    It does NOT download the SDK again; when page boot ran it normally resolves in the
+            //    first frame. Removing it leaves IsInitialized false and all other SDK APIs unusable.
             JogosSDK.Init(
                 () => LoadNextScene(),
                 error =>

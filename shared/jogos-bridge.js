@@ -5,7 +5,9 @@
  * other Web game that does not use the Unity or Cocos dedicated SDK.
  *
  * It covers the parts the official docs leave implicit but that always break in production:
- *   1. Dynamically loads jogos-sdk-v1.js (same-origin on Jogos domains, CDN elsewhere, multiple fallbacks)
+ *   1. Reuses page-first boot (shared/jogos-boot.js): the SDK download starts in <head> and
+ *      init + loadingStart run on DOMContentLoaded in parallel with the game/engine loading.
+ *      Falls back to loading the SDK here only when the page has no jogos-boot.js (legacy path).
  *   2. Singleton init + duplicate-call guard (calling anything before init throws 460)
  *   3. loadingStart / loadingEnd lifecycle
  *   4. blur/focus -> pause/continuePlay + pause overlay
@@ -16,9 +18,11 @@
  *   8. Mock mode for local development (?mock=1, or automatic fallback when the script fails to load)
  *
  * Usage:
+ *   <script src="../shared/jogos-boot.js"></script>
  *   <script src="../shared/jogos-bridge.js"></script>
- *   const info = await JogosBridge.boot({ engine: null, debug: true });
- *   // ... load your assets ...
+ *   const bootPromise = JogosBridge.boot({ engine: null, debug: true });
+ *   // ... load your assets in parallel with the SDK boot ...
+ *   const info = await bootPromise;
  *   await JogosBridge.loadingEnd();
  *   await JogosBridge.showRewarded();            // -> boolean
  *   await JogosBridge.showInterstitial();
@@ -65,6 +69,7 @@
   var banners = {};           // id -> { el, lastAt }
   var listeners = { pause: [], resume: [] };
   var mockAds = [];
+  var pauseAttached = false;
 
   // ---------------------------------------------------------------- utils
 
@@ -331,6 +336,55 @@
     };
   }
 
+  // ------------------------------------------------------------- boot helpers
+
+  function attachPauseListeners() {
+    if (!cfg.autoPause || pauseAttached) return;
+    pauseAttached = true;
+    global.addEventListener('blur', function () { pauseGame('window:blur'); });
+    global.addEventListener('focus', function () {
+      // While an ad is on screen the platform never fires blur, and focus can come back
+      // before onfinished/onerror. The ad callback owns resume until the ad ends.
+      if (adInFlight) return;
+      resumeGame('window:focus');
+    });
+  }
+
+  function showMockTip() {
+    if (!cfg.debug || !global.document || !global.document.body) return;
+    var tip = global.document.createElement('div');
+    tip.textContent = 'JOGOS MOCK MODE';
+    tip.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:10000;padding:4px 8px;'
+      + 'background:#c30;color:#fff;font:700 11px/1.4 system-ui;border-radius:4px;pointer-events:none';
+    global.document.body.appendChild(tip);
+  }
+
+  function startMock() {
+    sdk = createMock();
+    mode = 'mock';
+    warn('Mock mode: ads/payment/save are simulated locally, never valid for production acceptance');
+    showMockTip();
+    return sdk.init().then(function (info) {
+      systemInfo = info || {};
+      serverTimeOffset = systemInfo.serverTime ? systemInfo.serverTime - Date.now() : 0;
+      attachPauseListeners();
+      return callGame('loadingStart').then(function () { return systemInfo; });
+    });
+  }
+
+  /** Page-first boot already ran init + loadingStart; only store the result and attach listeners. */
+  function startLive(info) {
+    if (!global.JOGOS_SDK) {
+      return Promise.reject(new Error('page boot resolved but window.JOGOS_SDK is missing'));
+    }
+    sdk = global.JOGOS_SDK;
+    mode = 'live';
+    systemInfo = info || {};
+    serverTimeOffset = systemInfo.serverTime ? systemInfo.serverTime - Date.now() : 0;
+    attachPauseListeners();
+    return Promise.resolve(systemInfo);
+  }
+
   // ------------------------------------------------------------- public
 
   var JogosBridge = {
@@ -344,7 +398,8 @@
     config: cfg,
 
     /**
-     * Boot: load SDK -> init -> loadingStart, and attach blur/focus listeners.
+     * Boot the SDK and attach blur/focus listeners.
+     * Reuses the page-first jogos-boot.js promise when present; otherwise loads/initializes here.
      * @returns {Promise<Object|null>} systemInfo
      */
     boot: function (options) {
@@ -354,35 +409,39 @@
           if (Object.prototype.hasOwnProperty.call(options, k)) cfg[k] = options[k];
         }
       }
-      if (cfg.debug && global.location) {
+      if (global.location) {
         var qs = global.location.search || '';
-        if (/[?&]mock=1/.test(qs)) cfg.mock = true;
-        if (/[?&]debug=1/.test(qs)) cfg.debug = true;
+        if (/[?&]mock=1(?:&|$)/.test(qs)) cfg.mock = true;
+        if (/[?&]debug=1(?:&|$)/.test(qs)) cfg.debug = true;
       }
 
       bootPromise = (function () {
-        var chain = cfg.mock
-          ? Promise.resolve(null)
-          : loadSdk().catch(function (err) {
-              if (cfg.strict) throw err;
-              warn('SDK failed to load, falling back to mock mode (local development only):', err && err.message);
-              return null;
-            });
+        if (cfg.mock) return startMock();
+        if (global.JOGOS_ENABLED === false) {
+          warn('Jogos is disabled on this page, continuing without the SDK (mock/offline mode)');
+          return startMock();
+        }
+
+        var pageBoot = global.JOGOS_SDK_BOOT_PROMISE;
+        if (pageBoot) {
+          return Promise.resolve(pageBoot).then(startLive).catch(function (err) {
+            if (cfg.strict) throw err;
+            warn('page boot failed, falling back to mock mode (local development only):', err && err.message);
+            return startMock();
+          });
+        }
+
+        // Legacy path: no jogos-boot.js on the page. It works, but SDK load/init runs serially after the game starts.
+        var chain = loadSdk().catch(function (err) {
+          if (cfg.strict) throw err;
+          warn('SDK failed to load, falling back to mock mode (local development only):', err && err.message);
+          return null;
+        });
 
         return chain.then(function (live) {
-          sdk = live || createMock();
-          mode = live ? 'live' : 'mock';
-          if (!live) warn('Mock mode: ads/payment/save are simulated locally, never valid for production acceptance');
-          if (cfg.debug && mode === 'mock') {
-            var b = global.document && global.document.body;
-            if (b) {
-              var tip = global.document.createElement('div');
-              tip.textContent = 'JOGOS MOCK MODE';
-              tip.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:10000;padding:4px 8px;'
-                + 'background:#c30;color:#fff;font:700 11px/1.4 system-ui;border-radius:4px;pointer-events:none';
-              b.appendChild(tip);
-            }
-          }
+          if (!live) return startMock();
+          sdk = live;
+          mode = 'live';
           var initPromise;
           try {
             initPromise = cfg.engine ? sdk.init(cfg.engine) : sdk.init();
@@ -390,18 +449,9 @@
             return Promise.reject(e);
           }
           return initPromise.then(function (info) {
-            systemInfo = info || {};
-            serverTimeOffset = systemInfo.serverTime ? systemInfo.serverTime - Date.now() : 0;
-            if (cfg.autoPause) {
-              global.addEventListener('blur', function () { pauseGame('window:blur'); });
-              global.addEventListener('focus', function () {
-                // While an ad is on screen the platform never fires blur, and focus can come back
-                // before onfinished/onerror. The ad callback owns resume until the ad ends.
-                if (adInFlight) return;
-                resumeGame('window:focus');
-              });
-            }
-            return callGame('loadingStart').then(function () { return systemInfo; });
+            return startLive(info).then(function () {
+              return callGame('loadingStart').then(function () { return systemInfo; });
+            });
           });
         });
       })();

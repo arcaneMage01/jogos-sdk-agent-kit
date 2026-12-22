@@ -42,9 +42,10 @@ examples/unity-demo/
 
 Entry scene `Assets/Demo/IAA/Scenes/Loading.unity`:
 
-`Assets/WebGLTemplates/Jogos/TemplateData/jogos-boot.js` → `load SDK` + `init` + `loadingStart`
-**before Unity boots** (parallel with the `.wasm`/`.data` download) → `StartLoad` waits for init and
-loads the `Game` scene → `CoinRushGame` reports `loadingEnd` when the game becomes playable.
+`Assets/WebGLTemplates/Jogos/TemplateData/jogos-boot.js` → starts the SDK download in `<head>`, then
+`init` + `loadingStart` on `DOMContentLoaded` **while Unity is still loading** (parallel with the
+`.wasm`/`.data` download) → `StartLoad` waits for init and loads the `Game` scene → `CoinRushGame`
+reports `loadingEnd` when the game becomes playable.
 
 Both the SDK download and the init start page-side on purpose: Unity does not run C# until the
 wasm/data bundle is downloaded, compiled and the first scene is booted, so a C#-triggered download
@@ -102,10 +103,11 @@ JogosSDK.IsRunInMobile;       // detected by InputCheck; JogosSDK.MouseOrTouch c
    The demo timer uses `Time.deltaTime`, so it freezes automatically during ads / focus loss.
 3. **Page-first init: the SDK download never starts in C#** (V1.4.0):
    - `jogos-boot.js` runs as the first script in `index.html`, starts the `jogos-sdk-v1.js` request in
-     the same tick (in parallel with the Unity `.wasm`/`.data` download), calls `init('Unity')` and
-     reports `loadingStart` — all before the engine boots;
-   - `JogosSDK.Init` only consumes `window.JOGOS_SDK_INIT_PROMISE`, so it normally resolves in the
-     first frame; the jslib script tag is now a fallback for pages without the boot script;
+     the same tick (in parallel with the Unity `.wasm`/`.data` download), then on `DOMContentLoaded`
+     calls `init('Unity')` and reports `loadingStart` — while the engine is still loading;
+   - `JogosSDK.Init` consumes `window.JOGOS_SDK_INIT_PROMISE` (no second download) and sets up the
+     C# singleton/modules, `SystemInfo`, `IsInitialized` and `IsEnabled`; it is still required even
+     with page-first boot — removing it leaves the C# SDK unusable;
    - the reported loading time therefore covers wasm/data download, wasm compile and engine boot,
      instead of a second serial wait after the engine is up;
    - insert `<script src="jogos-boot.js"></script>` into your own `index.html` **before any
@@ -123,10 +125,10 @@ JogosSDK.IsRunInMobile;       // detected by InputCheck; JogosSDK.MouseOrTouch c
    - funnel diagnostics: `window.JOGOS_BOOT = { sdkUrl, startedAt, sdkLoadedAt, initResolvedAt,
      loadingStartedAt, error }`, printed with `?jogos_debug=1`.
 
-   Recommended order (not mandatory):
+   Required order (mandatory lifecycle):
 
    ```text
-   page boot: load SDK -> init -> loadingStart      (parallel with wasm/data)
+   page boot: load SDK (head) -> init + loadingStart (DOMContentLoaded)  (parallel with wasm/data)
    C#:        start load -> game is playable -> loadingEnd
    ```
 

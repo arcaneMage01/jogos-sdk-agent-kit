@@ -23,14 +23,21 @@ Full reference, verified responses and limits: [`docs/publish-mcp.md`](../../../
 | `create_game` / `upload_cover` / `upload_video` / `save_game_settings` / `upload_game_package` / `save_version` | games:write |
 | `publish_game` | games:publish |
 
-## 0. Preconditions
+## 0. Confirm ads with the user first, then check preconditions
+
+**Before changing code or publishing, confirm with the user whether the game serves ads — never
+guess.** Ask this together with `isAiGame` (whether the game is an AI game). SDK integration and the
+lifecycle are mandatory for every published game, ads or not. `isAdService` is linked to that
+initial ads confirmation: ads confirmed ⇒ it MUST be enabled (`true`); ads declined ⇒ it does not need to be
+enabled. "No ads" only means no ad API calls, never skipping the SDK or `init` → `loadingStart` →
+`loadingEnd`.
 
 - The build is a web build that already loads the Jogos SDK and passes the acceptance checks.
 - You have the build as a **`.zip`** (default 500MB limit).
 - You have covers: `jpg` / `jpeg` / `png`, ≤ 2MB each, **one landscape 1920×1080 plus one square
   800×800** (both required), and a promo **mp4 ≤ 50MB**.
 - The self-test gate can be satisfied: retail settings saved on the console self-test page
-  (buy-out games also save the demo pair).
+  (`SAVE_SDK` too when the game serves ads; buy-out games also save the demo pair).
 
 If any of these is missing, stop and ask. Never invent a `gameFileUrl` or a `coverImage` value.
 
@@ -168,8 +175,10 @@ Tickets are one-time and short-lived: request a new one instead of retrying an e
 - `supportedPlatforms`: `Desktop` / `Mobile` / `Tablet`; `engineType`: `Unity` / `Cocos` / `HTML5` / `Flash`.
 - `version`: `V1.0.1` format; over MCP use `V1.0.0`, the console bumps it at submission.
 - Defaults: `compressionType = BROTLI`; `cachePosition` = `indexedDB` for Unity, `localStorage` for Cocos.
-- `isAdService`: pass `true` when the build integrates the Jogos SDK and should earn from ads. Without
-  SDK integration the game can still be submitted and published over MCP, but it earns nothing.
+- `isAdService`: MUST follow the initial ads confirmation (ask together with `isAiGame`; never copy
+  from the example or guess). Ads confirmed ⇒ it MUST be enabled (`true`); ads declined ⇒ it does not
+  need to be enabled. SDK integration and lifecycle are mandatory either way; without ads the game is
+  published as usual by MCP, makes no ad calls and earns nothing.
 
 ## 6. Upload the build (chunked)
 
@@ -199,7 +208,7 @@ get_publish_status(gameId).qa
 | Code | Required for |
 |---|---|
 | `SAVE_OPTION` | always |
-| `SAVE_SDK` | retail games integrating the Jogos SDK for ad revenue |
+| `SAVE_SDK` | retail games with ads enabled (integrating the Jogos SDK for ad revenue) |
 | `SAVE_OPTION_DEMO` | buy-out only |
 | `SAVE_SDK_DEMO` | buy-out only |
 
@@ -252,6 +261,11 @@ Do not poll in a tight loop; review is asynchronous.
 
 ## Hard rules
 
+- **MUST confirm with the user whether the game serves ads — never guess.** Ask before changing code
+  and before `save_game_settings`; `isAdService` is linked to that initial ads confirmation — ads confirmed ⇒
+  must be enabled (`true`); ads declined ⇒ does not need to be enabled. SDK integration and the
+  `init` → `loadingStart` → `loadingEnd` lifecycle are mandatory for every game whether or not ads are
+  enabled; "no ads" never means "no SDK".
 - **Never cover or upload anything before `check_game_name` returns `available: true`.** A duplicate
   name is rejected only at `create_game`, after the assets are already uploaded.
 - **Never call `publish_game` while the version is in review.** Read `get_publish_status` first;

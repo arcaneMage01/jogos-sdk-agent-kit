@@ -276,18 +276,13 @@ function animate() {
 // ------------------------------------------------------------------ boot
 
 async function main() {
+  // Page-first boot (shared/jogos-boot.js in <head>) already started the SDK download and triggers
+  // init + loadingStart on DOMContentLoaded; this only reuses its promise, so scene loading runs in parallel.
+  const bootPromise = B.boot({ debug: true, savePrefix: 'coinorbit.' });
+
   resize();
 
-  const info = await B.boot({ debug: true, savePrefix: 'coinorbit.' });
-  if (!info) {
-    tipEl.textContent = 'SDK init failed, check the console';
-    return;
-  }
-
-  state.coins = B.load('coins', 0) || 0;
-  coinsEl.textContent = state.coins;
-
-  // Simulate asset warm-up (replace with real GLTF / texture progress)
+  // Simulate asset warm-up (replace with real GLTF / texture progress) in parallel with the SDK boot
   let p = 0;
   await new Promise((resolve) => {
     const timer = setInterval(() => {
@@ -300,6 +295,15 @@ async function main() {
       }
     }, 50);
   });
+
+  const info = await bootPromise;
+  if (!info) {
+    tipEl.textContent = 'SDK init failed, check the console';
+    return;
+  }
+
+  state.coins = B.load('coins', 0) || 0;
+  coinsEl.textContent = state.coins;
 
   renderer.render(scene, camera);
   await B.loadingEnd();

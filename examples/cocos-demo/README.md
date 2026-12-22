@@ -7,7 +7,9 @@ The scene only contains Canvas + Camera; the UI is built at runtime, so the SDK 
 
 1. Cocos Dashboard → Add project → select this directory → open it with 3.8.7
 2. Open `assets/JogosSDKDemo.scene` → press Preview
-3. Build: Build → Web Mobile → output in `build/web-mobile/`; zip the whole directory and upload it
+3. Build: Build → Web Mobile → output in `build/web-mobile/`; `build-templates/web-mobile/` (custom
+   `index.html` + `jogos-boot.js`) is copied into the build automatically. Zip the whole directory and
+   upload it.
 
 On `localhost` the SDK uses simulated ads and never requests real ones.
 
@@ -23,29 +25,44 @@ A 30-second coin-collection mini-game:
 
 ## Minimal steps to add it to your project
 
-1. Copy the whole `assets/scripts/jogos/` directory into your project's `assets/scripts/`:
-   - `jogos-sdk.esm.ts`: SDK loader + full type definitions (CDN fallback and Jogos same-origin rules)
-   - `JogosSDK.ts`: singleton wrapper (init dedupe, blur/focus pause, pause overlay, banner node math, toast)
+1. **Page-first boot (parallel loading)**: copy this project's `build-templates/web-mobile/` folder
+   (`index.html` + `jogos-boot.js`) into your project's `build-templates/web-mobile/` (and
+   `build-templates/web-desktop/` for desktop previews). `<script src="jogos-boot.js"></script>` must
+   be the **first script in `<head>`**, before any stylesheet. The script starts the SDK download in
+   the same tick as the page, then calls `init()` + `loadingStart()` on `DOMContentLoaded` while the
+   Cocos engine and assets keep loading in parallel.
+   If your Creator version or MD5 Cache changes the default template paths, use the editor's
+   "Create project build template" command to get a matching `index.html` and add the same script tag
+   first in `<head>`.
+2. Copy the whole `assets/scripts/jogos/` directory into your project's `assets/scripts/`:
+   - `jogos-sdk.esm.ts`: SDK loader + full type definitions; reuses the page boot loader/init
+     promises and only falls back to dynamic loading when no page boot is present
+   - `JogosSDK.ts`: singleton wrapper (init dedupe, reuses page-side `loadingStart`, blur/focus pause,
+     pause overlay, banner node math, toast)
    - `JogosBridge.ts`: thin facade (boot / loadingEnd / rewarded / interstitial / banner / ranking / save)
    - `view/JogosBannerUI.ts`: banner component for a node
    - `PreOrderMgr.ts`: order reconciliation / delivery
-2. Wire it in the **first startup scene**'s `onLoad` (loading reports are recommended, not mandatory):
+3. Wire it in the **first startup scene**'s `onLoad` (init / loadingStart / loadingEnd are mandatory):
 
 ```ts
 import { JogosBridge } from './jogos/JogosBridge';
 
 async onLoad() {
-  const ok = await JogosBridge.boot();   // init + loadingStart, must run first
-  if (!ok) return;                       // null while in-flight / false when init fails
+  // Page boot (jogos-boot.js in index.html) already started the SDK download and runs init +
+  // loadingStart on DOMContentLoaded. boot() waits for those promises instead of loading again.
+  const bootPromise = JogosBridge.boot();
 
-  await this.loadYourAssets();           // first bundle + first scene
+  await this.loadYourAssets();          // first bundle + first scene, parallel with the SDK boot
 
-  await JogosBridge.loadingEnd();        // once the player can act
+  const ok = await bootPromise;         // false when init fails
+  if (!ok) return;
+
+  await JogosBridge.loadingEnd();       // required: once the player can act
   // only now enter the main menu / start the game
 }
 ```
 
-3. Ads (`JogosBridge` wraps callbacks into `Promise<boolean>`; true only on finished):
+4. Ads (`JogosBridge` wraps callbacks into `Promise<boolean>`; true only on finished):
 
 ```ts
 const ok = await JogosBridge.showRewarded();
@@ -55,7 +72,7 @@ if (ok) { /* grant reward */ }
 JogosBridge.showInterstitial();
 ```
 
-4. Banner: drag `assets/resources/prefab/BannerUI.prefab` into your scene where it covers no controls and
+5. Banner: drag `assets/resources/prefab/BannerUI.prefab` into your scene where it covers no controls and
    set the node size. The component calls `requestBannerWithNode` automatically and follows window resizes.
 
 ## Cocos-specific notes

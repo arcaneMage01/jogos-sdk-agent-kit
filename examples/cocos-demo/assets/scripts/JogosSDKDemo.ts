@@ -133,7 +133,7 @@ export class JogosSDKDemo extends Component {
             await this.delay(25);
         }
 
-        // Player can act now: report loading end (recommended)
+        // Player can act now: report loading end (required)
         await JogosBridge.loadingEnd();
 
         // Saves may only be read after init succeeded

@@ -2,7 +2,8 @@
  * Coin Rush — Jogos H5 integration example.
  *
  * Deliberately small: it only shows the parts an integrator actually writes.
- *   boot -> loadingStart -> load assets -> loadingEnd
+ *   page boot (jogos-boot.js in <head>): download SDK, then init + loadingStart on DOMContentLoaded
+ *   game: load assets in parallel with that boot, then loadingEnd when playable
  *   round over -> commit ranking -> interstitial
  *   revive with a rewarded ad -> grant only on onfinished
  *   banner in a fixed-size DOM container
@@ -56,17 +57,22 @@
   // ---------------------------------------------------------------- boot
 
   async function main() {
-    // 1. init + loadingStart (done inside the bridge); every other SDK call comes after
-    var info = await B.boot({ debug: true, savePrefix: 'coinrush.' });
+    // 1. Page-first boot (shared/jogos-boot.js in <head>) already started the SDK download and
+    //    triggers init + loadingStart on DOMContentLoaded. B.boot() reuses that promise, so the
+    //    SDK and the game assets load in parallel instead of one after the other.
+    var bootPromise = B.boot({ debug: true, savePrefix: 'coinrush.' });
+
+    // 2. Simulate asset loading in parallel with the SDK download/init
+    await fakeLoad();
+
+    // 3. Wait for init + loadingStart (already sent by the page boot script)
+    var info = await bootPromise;
     if (!info) {
       tipEl.textContent = 'SDK init failed, check the console';
       return;
     }
 
-    // 2. Simulate asset loading
-    await fakeLoad();
-
-    // 3. First bundle + playable scene ready: report playable
+    // 4. First bundle + playable scene ready: report playable
     await B.loadingEnd();
 
     best = B.load('best', 0) || 0;

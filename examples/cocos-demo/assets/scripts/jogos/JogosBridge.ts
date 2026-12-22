@@ -58,7 +58,7 @@ export class JogosBridge {
         });
     }
 
-    /** Call when the first bundle + first scene are playable (recommended, not mandatory). */
+    /** Call when the first bundle + first scene are playable (required). */
     public static loadingEnd(): Promise<void> {
         return JogosSDK.loadingEnd();
     }

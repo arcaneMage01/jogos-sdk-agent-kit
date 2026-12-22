@@ -5,82 +5,64 @@ using its material must follow these rules.
 
 ## Before starting a task
 
-1. Read `.agents/skills/jogos-sdk-core/SKILL.md` (contract, lifecycle, ads/save/banner rules).
-2. Then read the engine-specific skill:
+1. **Confirm with the user whether the game serves ads — never guess.** SDK integration itself is
+   mandatory for every published game (see constraints). Ask before changing code and before listing.
+2. Read `.agents/skills/jogos-sdk-core/SKILL.md` (contract, lifecycle, ads/save/banner rules).
+3. Then read the engine-specific skill:
    - Vanilla H5 / Phaser / Construct → `jogos-h5-integration`
    - Cocos Creator 2.x/3.x → `jogos-cocos-integration`
    - three.js / PlayCanvas / Babylon → `jogos-threejs-integration`
-   - Unity WebGL → `examples/unity-demo/README.md` + `DEMO.md` (dedicated skill pending)
-3. For concrete code, read the matching project under `examples/`. Never invent APIs.
-4. If the task is about **publishing to the store** (draft, build address, review status), read
+   - Unity WebGL → `.agents/skills/jogos-unity-integration/SKILL.md` + `examples/unity-demo/` docs
+4. For concrete code, read the matching project under `examples/`. Never invent APIs.
+5. If the task is about **publishing to the store** (draft, build address, review status), read
    `.agents/skills/jogos-publish/SKILL.md` and `docs/publish-mcp.md`.
 
 ## Hard constraints
 
+- **SDK integration and the required lifecycle are mandatory for every game — only ad serving is
+  optional.** Every published game must integrate the Jogos SDK and complete `init` → `loadingStart` →
+  `loadingEnd`, including a free game that serves no ads. Never skip or condition SDK loading/lifecycle
+  on ad serving.
+- **The ads decision must come from the user — never guess.** Ask before changing code and again before
+  `save_game_settings`; `isAdService` is linked to that initial ads confirmation — ads confirmed: it must be
+  enabled (`true`); ads declined: it does not need to be enabled. Call ad APIs only when ads are
+  enabled. "No ads" never means "no SDK".
+- **Confirm user-owned values before external side effects.** Ask for `isAiGame`, the ads decision and
+  the target game/build before `create_game`, uploads, `save_game_settings` and `publish_game`. Follow
+  `.agents/skills/jogos-publish/SKILL.md`: check the name first, never invent `gameFileUrl` /
+  `coverImage` or put file bytes into tool arguments, and never submit while a version is in review.
 - **Do not invent APIs.** `.agents/skills/jogos-sdk-core/references/api.md` is the source of truth;
   never call anything the official docs do not describe.
-- **Follow the recommended lifecycle, not a mandatory one.** `init` → `loadingStart` → first bundle/scene
-  loaded → `loadingEnd`; skipping loading reports does not fail the integration.
 - **Do not integrate third-party ad SDKs.** Only Jogos SDK ads are allowed; violations are rejected outright.
 - **Never grant rewarded rewards in `onerror`.** Only `onfinished` means the ad was watched.
-- **Do not call `synchronizeToCloud` frequently.** With a stable localStorage key the SDK mirrors saves automatically.
-- **Do not debug over `file://`.** Use HTTP; `python tools/serve.py` is recommended.
-- **If you report `loadingEnd`**, call it once the player can start playing (`Start`, first playable scene,
-  or an equivalent game-ready point). No exact-frame requirement, but do not report before the game is playable.
-- **For Unity WebGL, load the SDK script and call `init` from the page** by inserting
-  `<script src="jogos-boot.js"></script>` into the integrator's own `index.html`, as the first script of
-  `<head>` (before any stylesheet) and before the Unity loader downloads wasm/data. The C# `JogosSDK.Init`
-  must only consume that promise: a download triggered from C# starts after wasm compile and engine boot,
-  which turns the funnel into "Unity first, SDK second". Do not require integrators to adopt
-  `Assets/WebGLTemplates/Jogos/` — that folder is only a reference example; a custom template,
-  preprocessor, or post-build step is equally valid. Calling `loadingStart` from `StartLoad.Start()` misses
-  the largest part of the loading time because C# does not run until the engine has booted.
-- **Never let a failed init hang the loading screen.** Unity (and any engine where `init` gates the first
-  scene) must pass an error callback / timeout and continue without ads: offline pages, ad blockers and
-  games opened outside the platform all fail init, and the player must still get into the game. `init`
-  can also stay pending forever when an embedded host never answers `@sdk/init`, so bound the script
-  request, `init` and the engine callback each with a timeout.
-- **Never invent `gameFileUrl` or `coverImage` when publishing.** Both must come from a real upload
-  (`upload_game_package` / `upload_cover`); never put file bytes into tool arguments.
-- **Check the game name before creating a game or renaming one.** Call `check_game_name` and continue
-  only when it returns `available: true`; do this before uploading covers, the promo video or the
-  package, and before `create_game`. Pass `gameId` only when the developer already owns the game. A
-  changed name must be checked again, and a duplicate (`code: "DUPLICATE"`) is never something to work
-  around: stop and ask the user for another name.
-- **Always confirm the `isAiGame` value with the user before the first `create_game` or any first
-  submission/creation of a game on the platform.** Ask explicitly whether the game is an AI game and
-  set `isAiGame` from the user's answer (`1` = AI game; omit it for a regular game). Never assume the
-  value, copy it from an example payload, or derive it from the project. `isAiGame` is developer-set
-  and only a game type marker for platform categorization; creation is an external side effect, so do
-  not call `create_game` until the user has confirmed.
-- **Always confirm with the user whether the game integrates ads before the first `save_game_settings`
-  (step 2) or any submission to the platform** — ask this together with the `isAiGame` confirmation
-  above. Ask explicitly whether the game should enable ad
-  service, and set `isAdService` in `save_game_settings` from the user's answer (`true` only when the
-  build integrates the Jogos SDK and serves ads through it). Never assume the value, copy it from an
-  example payload, or infer it solely from the build: a game can be published without SDK ad
-  integration but then earns nothing, and only `isAdService: true` with real Jogos SDK ad integration
-  makes the in-game ad APIs work. Do not call `save_game_settings` until the user has confirmed.
-- **Never submit a new version while one is still in review.** Read `get_publish_status(gameId)` before
-  `publish_game`: `versionStatus = 0` (or `pendingReview: true`) means stop and wait for approval or
-  rejection, or withdraw the pending version in the developer console when it is still withdrawable.
-  The MCP server has no withdraw tool yet — never invent one, and never retry `publish_game` on a
-  version that is already in review.
+- **Respect SDK rate limits and throttles** (ads, banners, cloud sync); details in `jogos-sdk-core`.
+- **Never let a failed `init` hang the game.** Provide an error callback/timeout and continue without
+  ads; offline pages, ad blockers and external hosts must still let the player play.
+- **Follow the lifecycle and engine-specific integration flow in the skills.** Do not duplicate or
+  guess platform quirks from this file; the core/engine skill and `examples/` are authoritative.
 
 ## After changing code
 
-1. Run `python tools/verify_integration.py <build-dir>`; it must PASS.
-2. Run `python tools/jogos_test.py <build-dir>` for the runtime gates: init resolves with no save
-   access before it, loading order (optional), and blur/focus pause/resume. It injects an observer,
-   so no game code changes are needed; PASS must hold or each FAIL must be explained and confirmed.
-3. Walk through the acceptance checklist: `docs/acceptance.md`.
-4. For changes touching ads/save/pause, confirm in the browser console that there is no `Uncaught`,
-   and that the SDK log shows `pause` / `continuePlay` (plus `loadingStart` / `loadingEnd` if you report loading).
+1. Run `python tools/verify_integration.py <build-dir>` and `python tools/jogos_test.py <build-dir>`;
+   both must PASS, or every FAIL must be explained and confirmed.
+2. Walk through the acceptance checklist: `docs/acceptance.md`.
+3. For changes touching ads/save/pause, confirm in the browser console that there is no `Uncaught`.
+4. Record the change in `docs/ChangeLogs/` (see Change log below).
+
+## Change log
+
+- Every change must be recorded in `docs/ChangeLogs/YYYY-MM-DD.md` — one file per date. If that day's
+  file already exists, append a new entry to it.
+- Each entry must state what changed (files/areas), why, and anything needed for handoff (verification
+  commands run and results, known limitations, open items).
+- Write the entry as part of the same change, before handing off.
+- Keep the log in English, matching the rest of the repository.
 
 ## Repository conventions
 
 - Skills live in `.agents/skills/<skill-name>/SKILL.md` (a cross-tool neutral path).
-- Examples must run offline with `?mock=1` and default to the real SDK.
+- Examples must run offline with `?mock=1` and default to the real SDK. Run them over HTTP
+  (`python tools/serve.py`); never debug over `file://`.
 - Adding an engine: create `examples/<engine>-demo/` + `.agents/skills/jogos-<engine>-integration/`,
   and register it in the README support matrix.
 - Never commit local artifacts such as `library/`, `temp/`, `build/`, `node_modules/`.

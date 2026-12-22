@@ -5,6 +5,12 @@ description: Core integration contract for the Jogos platform SDK (HTML5 build, 
 
 # Jogos SDK Core Contract (Web / HTML5)
 
+> **SDK integration and the lifecycle are mandatory for every published game — only ad serving is
+> optional.** Before changing code, confirm with the user whether the game serves ads (never guess).
+> `isAdService` is linked to that initial ads confirmation: ads confirmed ⇒ it must be enabled (`true`); ads
+> declined ⇒ it does not need to be enabled. "No ads" means no ad calls; it does **not** remove the
+> SDK or the mandatory `init` → `loadingStart` → `loadingEnd` lifecycle.
+
 This skill covers **protocol and semantics only** and is engine-agnostic. Pair it with the engine skill:
 
 | Engine | Skill |
@@ -16,50 +22,75 @@ This skill covers **protocol and semantics only** and is engine-agnostic. Pair i
 
 ## 0. Choose the implementation path
 
-- **H5 / three.js / other Web engines** → load `jogos-sdk-v1.js`, or use the repo's
-  `shared/jogos-bridge.js` (lifecycle, pause, ad throttling and save are already wrapped).
+- **H5 / three.js / other Web engines** → put `shared/jogos-boot.js` in `<head>` for the page-first
+  boot, then use `shared/jogos-bridge.js` (lifecycle, pause, ad throttling and save are already wrapped).
 - **Cocos Creator** → prefer the platform-provided `JogosSDK.ts` + `jogos-sdk.esm.ts`
-  (see `examples/cocos-demo/assets/scripts/jogos/`).
+  (see `examples/cocos-demo/assets/scripts/jogos/`) plus `jogos-boot.js` in the build template
+  `index.html` (see `examples/cocos-demo/build-templates/web-mobile/`).
+- **Unity WebGL** → `jogos-boot.js` in the integrator's own `index.html` `<head>` + the C# SDK.
 - Do not reinvent the wrapper. Reuse first, then trim.
 
-## 1. Load the SDK
+## 1. Load the SDK (page-first)
 
 ```html
-<script src="https://www.jogos.com/sdk/jogos-sdk-v1.js"></script>
+<!-- index.html <head>, BEFORE any stylesheet and before the game/engine scripts -->
+<script src="jogos-boot.js"></script>
 ```
 
-- On an embedded Jogos domain (`*.jogos*.com`), the official Cocos wrapper loads
+- `jogos-boot.js` starts the `jogos-sdk-v1.js` download **immediately** (same tick, in parallel with
+  the engine/game bundle and assets), then calls `init()` and `game.loadingStart()` on
+  `DOMContentLoaded`. The engine never waits for the SDK script to finish before loading, and the game
+  never downloads the SDK from scene/game code after the engine has already booted.
+- Exposed promises your game/engine wrapper should consume instead of calling `init` again:
+  `window.JOGOS_SDK_BOOT_PROMISE` (resolves `systemInfo` after `init` + `loadingStart`),
+  `window.JOGOS_SDK_INIT_PROMISE`, `window.JOGOS_SDK_LOADING_START_PROMISE`.
+- H5 / three.js / Cocos: use `shared/jogos-boot.js` (copy it next to the built `index.html`; Cocos
+  projects can place it in `build-templates/web-mobile/`). Unity: use
+  `examples/unity-demo/Assets/WebGLTemplates/Jogos/TemplateData/jogos-boot.js`.
+- Manual raw equivalent, if you cannot use the boot script: start the script request from `index.html`
+  and register
+  `document.addEventListener('DOMContentLoaded', async () => { await window.JOGOS_SDK.init(); await window.JOGOS_SDK.game.loadingStart(); });`
+  — never call `init()` after the engine boots or after assets finish loading.
+- On an embedded Jogos domain (`*.jogos*.com`), official wrappers load
   `//www<host>/sdk/jogos-sdk-v1.js`; everything else falls back to
-  `https://sdk.jogosfans.com/jogos-sdk-v1.js`.
+  `https://sdk.jogosfans.com/jogos-sdk-v1.js` (and `https://www.jogos.com/sdk/jogos-sdk-v1.js`).
 - Both are acceptable. **Never hard-code an internal URL that may 404.**
 - On `localhost` the SDK simulates ads by itself; no extra mock is needed. Use `?mock=1`
   only when the script cannot be loaded at all, and **never treat mock results as acceptance evidence**.
 
-## 2. Startup flow (loading reports are recommended, not mandatory)
+## 2. Startup flow (mandatory lifecycle)
 
 ```js
-const info = await window.JOGOS_SDK.init();  // must await completion first
-await window.JOGOS_SDK.game.loadingStart();  // recommended: after init
-// ... load first bundle + first scene ...
-await window.JOGOS_SDK.game.loadingEnd();    // recommended: when the player can act
+// Page (<head>): jogos-boot.js starts the download now, then on DOMContentLoaded:
+//   await window.JOGOS_SDK.init();
+//   await window.JOGOS_SDK.game.loadingStart();
+
+// Game code: load assets IN PARALLEL with the page boot, then await it
+const bootPromise = JogosBridge.boot();   // reuses window.JOGOS_SDK_BOOT_PROMISE
+await loadFirstBundleAndScene();          // parallel with SDK download / init
+const info = await bootPromise;
+if (!info) { /* continue without ads / handle failure */ }
+await JogosBridge.loadingEnd();           // required: when the player can act
 ```
 
 - Calling anything before `init` throws
   `460 Can only be called after the successful call of the JOGOS_SDK.init method`.
-- Call `init` exactly once. Duplicate calls hit the platform again, so cache the promise / use a singleton.
-- **`loadingStart` / `loadingEnd` are no longer mandatory**: skipping them does not fail integration.
-  If you do report them, keep the order "init → `loadingStart` → first bundle/scene loaded → `loadingEnd`".
-- If you call `loadingEnd`, call it once the player can start playing. `Start` of the first playable
+- Call `init` exactly once. Duplicate calls hit the platform again, so the page boot caches the
+  promises and wrappers must reuse `JOGOS_SDK_INIT_PROMISE` / `JOGOS_SDK_BOOT_PROMISE`.
+- **`loadingStart` / `loadingEnd` are mandatory**, in the order
+  "init → `loadingStart` → first bundle/scene loaded → `loadingEnd`" (for every game, ads or not).
+- Call `loadingEnd` once the player can start playing. `Start` of the first playable
   scene, a scene-load-finished callback, or any equivalent game-ready point is fine; no exact-frame
   requirement, but do not report before the game is actually playable.
 - **Unity WebGL**: load `jogos-sdk-v1.js` **and** call `init('Unity')` from the page, before the Unity
   loader runs. Insert `<script src="jogos-boot.js"></script>` as the first script of the integrator's own
   `index.html` `<head>` (before any stylesheet; custom Unity template, preprocessor or post-build step —
   their choice). `examples/unity-demo/Assets/WebGLTemplates/Jogos/` is only a reference example, not a
-  requirement. C# does not execute until wasm/data download, wasm compile and engine boot finish, so a
-  download or `loadingStart` triggered from `StartLoad.Start()` is late by design: it adds a serial wait
-  after the engine is already up. The C# `JogosSDK.Init` only consumes the page-side promise.
-  Report `loadingEnd` once the game is playable.
+  requirement. The script starts the SDK download immediately, then on `DOMContentLoaded` calls
+  `init('Unity')` and `game.loadingStart()`. C# does not execute until wasm/data download, wasm compile
+  and engine boot finish, so a download or `loadingStart` triggered from `StartLoad.Start()` is late by
+  design: it adds a serial wait after the engine is already up. The C# `JogosSDK.Init` only consumes the
+  page-side promise. Report `loadingEnd` once the game is playable.
 - **A failed `init` must never hang the game.** Offline pages, ad blockers and games opened outside the
   platform all fail it; pass an error callback / timeout and continue without ads.
 
@@ -81,6 +112,12 @@ await window.JOGOS_SDK.game.loadingEnd();    // recommended: when the player can
 Full signatures and types: `references/api.md`.
 
 ## 4. Ad semantics (where integrations break)
+
+> Ads are optional but **must be confirmed with the user** before implementation and before
+> `save_game_settings` (never guess). `isAdService` is linked to that initial ads confirmation: if the
+> user confirmed ads, it MUST be enabled (`true`) and ad calls go only through the Jogos SDK; if the
+> user declined ads, it does not need to be enabled and no `requestAd`/banner calls are made. The
+> mandatory SDK integration and lifecycle always remain.
 
 ```js
 const cb = {
@@ -187,7 +224,7 @@ code changes. It must pass:
 
 1. `init` resolves, and **no localStorage / IndexedDB access happened before it** (engine boot
    writes such as Cocos `storage` or Unity `/idbfs` are reported separately as INFO/WARN)
-2. `loadingStart` after init and `loadingEnd` after that — optional, `[SKIP]` is acceptable
+2. `loadingStart` after init and `loadingEnd` after that — both mandatory, `[SKIP]` is not acceptable
 3. window blur calls `pause()` **and the game really stops**, focus calls `continuePlay()`
 
 If the engine's pause state cannot be read from JS (Unity WebGL), the row is a WARN and needs a

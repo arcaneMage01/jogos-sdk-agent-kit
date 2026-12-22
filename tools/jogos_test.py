@@ -6,8 +6,9 @@ three things that most often break a submission:
 
   1. JOGOS_SDK.init succeeds, and no localStorage / IndexedDB save access happens
      before that init resolves.
-  2. Optional but recommended: game.loadingStart() right after init and
-     game.loadingEnd() once the game is really playable.
+  2. Required: game.loadingStart() right after init and game.loadingEnd() once
+     the game is really playable (mandatory for every game, including free games
+     without ads).
   3. Losing browser focus calls game.pause() and the game really stops; regaining
      focus calls game.continuePlay().
   4. A requested ad pauses the game even though platform ads do not fire window blur,
@@ -243,15 +244,15 @@ def check_loading(page, report, args, state):
         end = first_call(state, "game.loadingEnd") if state else None
 
     if not start and not end:
-        report.add(SKIP, "2.1 loading lifecycle", "loadingStart/loadingEnd are recommended, not mandatory. Reporting them improves the review pass rate.")
+        report.add(FAIL, "2.1 loading lifecycle", "loadingStart() and loadingEnd() were not called; both are mandatory (init -> loadingStart -> loadingEnd for every game).")
         return state, None
 
     if start and not end:
-        report.add(WARN, "2.1 loading lifecycle", "loadingStart() was called but loadingEnd() never was. The platform loading page can stay visible.")
+        report.add(FAIL, "2.1 loading lifecycle", "loadingStart() was called but mandatory loadingEnd() never was. The platform loading page can stay visible.")
         return state, start
 
     if end and not start:
-        report.add(WARN, "2.1 loading lifecycle", "loadingEnd() without loadingStart(). Add loadingStart() right after init().")
+        report.add(FAIL, "2.1 loading lifecycle", "loadingEnd() without loadingStart(). loadingStart() is mandatory right after init().")
         return state, end
 
     if end["at"] < start["at"]:

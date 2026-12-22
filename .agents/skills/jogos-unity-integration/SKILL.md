@@ -5,6 +5,12 @@ description: "Minimal Jogos SDK integration for Unity WebGL: page-first SDK prel
 
 # Unity Jogos SDK Integration
 
+> **SDK integration and the lifecycle are mandatory for every published game — only ad serving is
+> optional.** Before changing code, confirm with the user whether the game serves ads (never guess).
+> `isAdService` is linked to that initial ads confirmation: ads confirmed ⇒ MUST be enabled (`true`); ads
+> declined ⇒ does not need to be enabled, but still load the SDK and run `init` → `loadingStart` →
+> `loadingEnd`.
+
 Minimal integration only: init, loading order, ads, save, banner and ranking. Do not copy internal
 project pipelines or framework-specific code.
 
@@ -31,9 +37,12 @@ first script of `<head>` (before any stylesheet and before the Unity loader):
 
 - Copy `jogos-boot.js` from
   `examples/unity-demo/Assets/WebGLTemplates/Jogos/TemplateData/jogos-boot.js`.
-- The script starts the SDK request in the same tick (parallel with `.wasm`/`.data`), calls
-  `init('Unity')`, then `game.loadingStart()`. The C# side only consumes
-  `window.JOGOS_SDK_INIT_PROMISE`, so it resolves in the first frame instead of downloading.
+- The script starts the SDK request in the same tick (parallel with `.wasm`/`.data`), then on
+  `DOMContentLoaded` calls `init('Unity')` and immediately `game.loadingStart()`. C# does not download
+  the SDK again, but it still calls `JogosSDK.Init` in the first scene to consume
+  `window.JOGOS_SDK_INIT_PROMISE` and initialize the C# singleton/modules/state (see below); that call
+  normally resolves in the first frame. Do not download or initialize the JS SDK from C# after the
+  engine has booted.
 - **Do not force the integrator to replace the existing template**; a custom template, preprocessor
   or post-build injection is equally valid. `examples/unity-demo/Assets/WebGLTemplates/Jogos/` is
   only a reference example.
@@ -66,10 +75,18 @@ JogosSDK.Init(
 ```
 
 - `Init` must complete before any other API, otherwise calls throw `460`.
+- **Keep `JogosSDK.Init(...)` in the first scene even with page-first boot.** Page boot only runs the
+  JS SDK's `init()` and keeps the promises on `window`; the C# `JogosSDK.Init` is the handshake that
+  consumes `window.JOGOS_SDK_INIT_PROMISE`, creates the C# singleton and modules
+  (`User` / `Game` / `Ad` / `Banner` / `Data` / `Goods` / `Friend`), copies `SystemInfo`, reads
+  `JogosSDK_IsEnabled()` and sets `IsInitialized`. Without it, `IsInitialized` stays false and every
+  other C# SDK API throws / becomes unusable. What is removed by page-first boot is only the second
+  SDK download and JS `init()` — not the C# init call itself.
 - The two-argument overload is required in practice: a failed init (offline page, ad blocker, game
   opened outside the platform) must be reported instead of hanging.
-- `loadingEnd` is called once when the player can start playing - in `Start`, after the first
-  playable scene loads, or any equivalent game-ready point:
+- `loadingStart` (from the page boot script) and `loadingEnd` are mandatory. Call `loadingEnd` once
+  when the player can start playing - in `Start`, after the first playable scene loads, or any
+  equivalent game-ready point:
 
 ```csharp
 JogosSDK.LoadingEnd();
@@ -130,9 +147,10 @@ JogosSDK.Game.OpenRankingDialog(rankName, success => { });
 ## 5. Verification
 
 - `python tools/verify_integration.py <build-dir>`: static integration scan.
-- `python tools/jogos_test.py <build-dir>`: runtime checks for init, loading order and pause/resume.
-- No `Uncaught` in the browser console; if loading is reported, confirm `loadingStart` → `loadingEnd`.
+- `python tools/jogos_test.py <build-dir>`: runtime checks for init, required loading order and pause/resume.
+- No `Uncaught` in the browser console; confirm the required `loadingStart` → `loadingEnd` order.
 - The Network panel must show `jogos-sdk-v1.js` requested **before** the Unity loader finishes (the
-  request must not be started by C#).
+  request must not be started by C#), and init + loadingStart trigger on `DOMContentLoaded` while
+  wasm/data keeps loading in parallel.
 - Official docs: <https://docs.jogos.com/guide/sdk/introduction.html>
 - Runnable example: `examples/unity-demo/` (its `WebGLTemplates/Jogos/` is only a reference example).

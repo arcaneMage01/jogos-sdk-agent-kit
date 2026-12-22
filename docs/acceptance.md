@@ -2,6 +2,12 @@
 
 Walk through every item before submitting. Each row states how to test and the expected result.
 
+> **Every game must integrate the Jogos SDK and the mandatory lifecycle** (`init` → `loadingStart` →
+> `loadingEnd`), including free games without ads. Ad serving is optional but **must be confirmed with
+> the user** (never guessed): `isAdService` follows that initial ads confirmation — enabled only when ads are
+> confirmed, not needed otherwise. Ad checks in sections 3–4 apply only
+> if ads were confirmed enabled.
+
 ## 1. Loading lifecycle
 
 > Automated: `python tools/jogos_test.py <build-dir>` covers 1.1 (init resolved), the "no save access
@@ -9,11 +15,11 @@ Walk through every item before submitting. Each row states how to test and the e
 
 | # | Action | Expected |
 |---|---|---|
-| 1.1 | Open the game and check the console/SDK log | `init` appears and succeeds; if loading reports are used, `loadingStart` → `loadingEnd` in the right order |
+| 1.1 | Open the game and check the console/SDK log | `init` appears and succeeds; required `loadingStart` → `loadingEnd` appear in the right order |
 | 1.2 | Watch the loading process | Visible feedback; no long white screen |
-| 1.3 | If `loadingEnd` is reported, interact immediately after | Input responds; not "looks playable but clicks do nothing" |
+| 1.3 | Immediately after `loadingEnd`, interact | Input responds; not "looks playable but clicks do nothing" |
 | 1.4 | Refresh the page 3 times | No duplicate init, no 460 |
-| 1.5 | Unity: watch the Network panel while loading | `jogos-sdk-v1.js` is requested early, in parallel with the Unity `.wasm`/`.data`, not after the engine boot by C# |
+| 1.5 | Watch the Network panel while loading | `jogos-sdk-v1.js` is requested early from `index.html` `<head>`, in parallel with the engine/game assets (Unity: with `.wasm`/`.data`), and `init` + `loadingStart` run on `DOMContentLoaded` — not after the engine has booted |
 | 1.6 | Block the SDK request (DevTools) or open the build offline, then reload | The game still starts without ads (ad entries hidden); it never stays on the loading screen |
 
 ## 2. Pause / resume
@@ -107,7 +113,8 @@ python tools/jogos_test.py <build-dir>           # runtime test with an injected
 
 Everything must be `[PASS]`; `[WARN]` items need manual review.
 
-- `[SKIP]` on the loading rows is fine — loading reports are recommended, not mandatory.
+- Loading rows must not be `[SKIP]`: `init`, `loadingStart` and `loadingEnd` are mandatory for every
+  game, ad-integrated or not.
 - `[INFO]` rows (engine storage, screenshot comparison) are informational only.
 - **Unity WebGL does not expose `Time.timeScale` to JS.** For Unity the pause state row is a WARN;
   confirm on screen that the game stops and audio is muted.

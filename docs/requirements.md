@@ -2,6 +2,12 @@
 
 > Source: the official Requirements section. Violating any of these leads to rejection, usually without detailed feedback.
 
+> **SDK integration is mandatory for every game published on the platform — serving ads is optional.**
+> Every game needs the Jogos SDK and the required lifecycle (`init` → `loadingStart` → `loadingEnd`),
+> even a free game that serves no ads. Whether the game serves ads **must be confirmed with the user**
+> before implementation and before `save_game_settings`; never guess — `isAdService` is linked to that
+> initial ads confirmation (ads confirmed: must be enabled; ads declined: does not need to be enabled).
+
 ## 1. Bundle size and compatibility
 
 | Item | PC | Mobile |
@@ -43,6 +49,10 @@ document.addEventListener('visibilitychange', () => {
 
 ## 2. Advertising requirements
 
+> Ads are optional, but **must be confirmed with the user** (never guessed). These rules apply when the
+> game serves ads; a free game without ads still integrates the Jogos SDK and its lifecycle, it just
+> makes no ad calls and does not need to enable `isAdService`.
+
 ### General
 
 - **Ads may only be requested through the Jogos SDK**; any third-party ad SDK or external promotion is forbidden.
@@ -79,26 +89,35 @@ document.addEventListener('visibilitychange', () => {
 
 ## 3. Technical integration requirements
 
-Mandatory call:
+Mandatory lifecycle calls for every game (including free games without ads):
 
 ```js
+// index.html <head> loads jogos-boot.js; on DOMContentLoaded it runs:
 await JOGOS_SDK.init();
-```
-
-Recommended (not mandatory) loading reports: `loadingStart` right after `init`, `loadingEnd` once the
-first bundle + playable scene are loaded.
-
-```js
-await JOGOS_SDK.game.loadingStart();
+await JOGOS_SDK.game.loadingStart();   // right after init
+// game code, once the first bundle + playable scene are loaded:
 await JOGOS_SDK.game.loadingEnd();
 ```
 
-Unity WebGL: the SDK download and `loadingStart` must start from `index.html` before the Unity loader
-downloads wasm/data (add `<script src="jogos-boot.js"></script>` as the first script of the integrator's
-own template `<head>`; the `examples/unity-demo/Assets/WebGLTemplates/Jogos/` folder is only a reference
-example). C# runs too late, so `JogosSDK.Init` must only consume the page-side promise; report
-`loadingEnd` once the game is playable (`Start` of the first playable scene or an equivalent game-ready
-point is fine). A failed init must continue without ads, never hang the loading screen.
+- `init` must complete before any other SDK call.
+- `loadingStart` and `loadingEnd` are both mandatory, in the order above.
+- Serving ads is optional and must be confirmed with the user; ad serving does not affect the
+  mandatory SDK integration or lifecycle.
+
+**Page-first boot (all engines):** start the SDK from `index.html`, not from game code. Put
+`<script src="jogos-boot.js"></script>` first in `<head>` (before stylesheets and engine scripts). It
+starts the SDK download immediately in parallel with the engine/assets and calls `init()` +
+`loadingStart()` on `DOMContentLoaded`. Loading the SDK inside game/engine code (after the engine has
+booted) makes the funnel serial (engine first, SDK afterwards) and is not acceptable.
+
+- H5 / three.js / Cocos: `shared/jogos-boot.js`; Cocos projects place it in
+  `build-templates/web-mobile/` with a custom `index.html` (reference:
+  `examples/cocos-demo/build-templates/web-mobile/`).
+- Unity WebGL: copy `jogos-boot.js` from the Unity template into the integrator's own `index.html`
+  `<head>`. C# runs too late, so `JogosSDK.Init` must only consume the page-side promise.
+- Report `loadingEnd` only when the player can act (`Start` of the first playable scene or an
+  equivalent game-ready point is fine). A failed init must continue without ads, never hang the
+  loading screen.
 
 - Buy-out games: finish init and await the callback in the **first startup scene** before running game logic.
 - Cloud save: the submission form must select "use the JogosSDK data module".
@@ -129,3 +148,4 @@ point is fine). A failed init must continue without ads, never hang the loading 
 | "Add a third-party ad SDK for extra revenue" | Immediate rejection with no feedback |
 | "Saves are handled by the platform" | Use a stable key and select the data module in the submission form |
 | "`loadingEnd` can be called anywhere" | Too early causes a white screen; too late skews stats — both can be judged as a broken integration |
+| "Free games without ads don't need the SDK / lifecycle" | Wrong: SDK integration and `init` → `loadingStart` → `loadingEnd` are mandatory for every game; only ad serving is optional and must be confirmed by the user, never guessed |

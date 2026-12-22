@@ -85,6 +85,10 @@ namespace JogosGames.Engine.SDK
         /// before Unity booted, so this normally resolves in the first frame; C# does not trigger
         /// the SDK download anymore. When initialization cannot complete, <paramref name="onError"/>
         /// is called instead of leaving the game on the loading screen forever.
+        ///
+        /// This C# call is still required even with page-first boot: it consumes the page-side
+        /// init promise, creates the C# singleton and modules, copies SystemInfo into C#, reads
+        /// JogosSDK_IsEnabled() and sets IsInitialized. All other C# SDK APIs require IsInitialized.
         /// </summary>
         /// <param name="callback">Called once the SDK is ready.</param>
         /// <param name="onError">Called with the failure reason so the game can continue without ads.</param>

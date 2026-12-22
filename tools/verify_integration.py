@@ -128,10 +128,10 @@ def main():
 
     has_start = "loadingstart" in all_low
     has_end = "loadingend" in all_low
-    report.add("PASS", "loadingStart (optional)",
-               "integrated" if has_start else "not integrated; no longer mandatory, call it after init")
-    report.add("PASS", "loadingEnd (optional)",
-               "integrated" if has_end else "not integrated; no longer mandatory, call it when the player can act")
+    report.add("PASS" if has_start else "FAIL", "loadingStart",
+               "integrated" if has_start else "Missing loadingStart() call; it is mandatory right after init()")
+    report.add("PASS" if has_end else "FAIL", "loadingEnd",
+               "integrated" if has_end else "Missing loadingEnd() call; it is mandatory once the player can act")
 
     if has_start and has_end:
         # Only compare order inside the same file to avoid false positives across files

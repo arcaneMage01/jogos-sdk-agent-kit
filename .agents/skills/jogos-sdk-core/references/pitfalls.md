@@ -7,13 +7,14 @@ This file only lists items **you must check when changing code**.
 
 - [ ] Every SDK call happens after `await init()` (otherwise error 460)
 - [ ] `init` is a cached singleton promise, never called concurrently
-- [ ] (Optional) If loading reports are used: `loadingStart` after `init`, `loadingEnd` once the
-      first bundle + first scene are loaded
-- [ ] (Optional) `loadingEnd` is called once the player can act; `Start` of the first playable scene is fine
+- [ ] Required: `loadingStart` after `init`, `loadingEnd` once the first bundle + first scene are loaded
+- [ ] Required: `loadingEnd` is called once the player can act; `Start` of the first playable scene is fine
 - [ ] Buy-out games: run game logic only after init completes in the first scene
 
 ## Ads
 
+- [ ] Ads are enabled only after the user explicitly confirmed them (never guess); no ads still keeps the
+      mandatory SDK integration/lifecycle and does not need to enable `isAdService`
 - [ ] Only `onfinished` is treated as success; `onerror` never grants a reward
 - [ ] Code does not assume `onstarted` always arrives first
 - [ ] Requests use an in-flight lock and the button is disabled

@@ -26,11 +26,13 @@ Build Settings contains only these two scenes, in the order `Loading → Game`.
 Unity loader**; the template itself is not required.
 
 ```js
-// Runs before the Unity loader, as the first script of the page.
+// Runs in <head>, before the Unity loader:
 window.JOGOS_ENABLED = resolveEnabled();        // window switch / ?jogos=0 / ?platform=
 window.JOGOS_SDK_LOADER = loadSdk();            // starts jogos-sdk-v1.js now, in parallel with wasm/data
-window.JOGOS_SDK_INIT_PROMISE = window.JOGOS_SDK_LOADER
-  .then(() => JOGOS_SDK.init('Unity'));         // handshake only, no second download in C#
+// init + loadingStart trigger on DOMContentLoaded while Unity keeps loading in parallel
+window.JOGOS_SDK_INIT_PROMISE = whenDocumentReady()
+  .then(() => window.JOGOS_SDK_LOADER)
+  .then((sdk) => sdk.init('Unity'));            // handshake only, no second download in C#
 window.JOGOS_SDK_LOADING_START_PROMISE = window.JOGOS_SDK_INIT_PROMISE
   .then(() => JOGOS_SDK.game.loadingStart());
 ```
@@ -40,7 +42,9 @@ window.JOGOS_SDK_LOADING_START_PROMISE = window.JOGOS_SDK_INIT_PROMISE
 ```csharp
 private void Start()
 {
-    // 1. Waits for the page-side init (normally already resolved); no download is started here.
+    // 1. Page boot already downloaded the SDK and called JS init; C# still calls Init to consume
+    //    that promise, create the singleton/modules, copy SystemInfo and set IsInitialized.
+    //    No SDK download is started here.
     JogosSDK.Init(
         () => SceneManager.LoadScene(nextScene),
         error =>                       // 2. Fail-safe: never stay on the loading scene
@@ -67,10 +71,12 @@ private void Start()
   It contains only `JogosSDK.LoadingEnd();` and can be replaced by a manual call in game code.
 - Other SDK APIs may only be called after `init` succeeds, otherwise they throw `500` / `460`.
   When init failed (`JogosSDK.IsInitialized == false`), the demo hides the ad entries and keeps playing.
-- `loadingStart` / `loadingEnd` are **no longer mandatory**; use the order above if you report them.
-- The SDK download and `init` must be page-side for Unity: C# only starts after wasm/data download,
-  wasm compile and engine boot, which is the largest part of the real loading time. Starting the
-  request there turns the funnel into "Unity first, SDK second".
+- `init`, `loadingStart` and `loadingEnd` are **mandatory** for every game, in the order above; a
+  free game without ads still integrates the SDK and lifecycle, it just makes no ad calls.
+- The SDK download and `init` must be page-side for Unity: the script starts the download in `<head>`
+  and triggers `init('Unity')` + `loadingStart()` on `DOMContentLoaded`, in parallel with wasm/data.
+  C# only starts after wasm/data download, wasm compile and engine boot, which is the largest part of
+  the real loading time. Starting the request there turns the funnel into "Unity first, SDK second".
 - Every layer has a timeout, because the platform `init` only resolves and can stay pending when an
   embedded host never answers `@sdk/init`: the SDK request 10 s, `init` 12 s, plus a 15 s C#
   `WaitForSecondsRealtime` guard that reports `JSLibCallback_InitError` even if the JS callback is lost.

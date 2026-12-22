@@ -3,6 +3,12 @@
 The SDK kit gets a game **running** on the platform SDK. This document covers the other half:
 **getting the build onto the store** through the Jogos MCP server.
 
+> **Prerequisites:** every game published on the platform must integrate the Jogos SDK and complete the
+> required lifecycle (`init` → `loadingStart` → `loadingEnd`), including a free game that serves no ads.
+> Whether the game serves ads **must be confirmed with the user** before changing code and before
+> `save_game_settings` — never guess. `isAdService` is linked to that initial ads confirmation: ads confirmed
+> ⇒ it must be enabled (`true`); ads declined ⇒ it does not need to be enabled.
+
 The MCP server wraps the developer console workflow end to end:
 create a draft → upload build + covers → pass the self-test gate → submit for review.
 
@@ -150,6 +156,7 @@ check and do not guess.
 ## 3. Happy path
 
 ```text
+confirm ads with the user → never guess; isAdService linked (true if ads, not enabled if no ads); SDK integration mandatory
 get_guidelines            → read the rules once
 list_catalog              → resolve the five ID fields
 check_game_name           → must be available before any upload or draft
@@ -164,8 +171,10 @@ publish_game              → submit for review
 get_publish_status        → poll until approved / rejected
 ```
 
-The console flow is **two steps**: `create_game` only writes step 1 (name, description, art, covers,
-video); platform/engine/version belong to step 2 (`save_game_settings`). Skipping step 2 leaves
+The build must already integrate the Jogos SDK and complete the required lifecycle
+(`init` → `loadingStart` → `loadingEnd`), whether or not the game serves ads. The console flow is
+**two steps**: `create_game` only writes step 1 (name, description, art, covers, video);
+platform/engine/version belong to step 2 (`save_game_settings`). Skipping step 2 leaves
 `publish_game` blocked.
 
 `save_version` only exists for builds already hosted elsewhere: if you upload through
@@ -259,18 +268,25 @@ The tool returns `chunkSize` (4MB), `partUrl` and `completeUrl`. Upload **each s
 - `engineType`: `Unity` / `Cocos` / `HTML5` / `Flash`.
 - `version`: `V1.0.1` format. Over MCP use `V1.0.0`; the console bumps it at submission.
 - Defaults: `compressionType = BROTLI`; `cachePosition` = `indexedDB` for Unity, `localStorage` for Cocos.
-- `isAdService`: pass `true` to enable ad revenue for this game.
+- `isAdService`: linked to the initial ads confirmation (never guess; ask together with `isAiGame`).
+  If the user confirmed ads, it MUST be enabled (`true`); if the user declined ads, it does not need to
+  be enabled. The mandatory SDK integration and `init` → `loadingStart` → `loadingEnd` lifecycle still
+  apply either way.
 
 ### Ads and revenue
 
-A game can be published over MCP with no SDK integration: the build runs, but it earns nothing.
+Every game published over MCP must integrate the Jogos SDK and the required lifecycle; a game that
+serves no ads still runs, but it earns nothing. Whether the game serves ads **must be confirmed with
+the user** — never guessed.
 
-To earn from ads, both conditions are required:
+To earn from ads, all conditions are required:
 
-1. the build integrates the Jogos SDK and serves ads through it;
-2. `save_game_settings` is called with `"isAdService": true`.
+1. the user confirmed the game serves ads;
+2. the build integrates the Jogos SDK and serves ads through it;
+3. `save_game_settings` is called with `"isAdService": true`.
 
-Only then do the in-game ad APIs work.
+Only then do the in-game ad APIs work. When the user says no ads, keep the mandatory SDK integration,
+make no ad calls and do not enable `isAdService` (no need to pass `true`).
 
 Example `create_game` payload (IDs from `list_catalog`; the catalog changes, always read it live):
 
@@ -321,7 +337,7 @@ it for a regular game.
 | Code | Required for | Meaning |
 |---|---|---|
 | `SAVE_OPTION` | always | Retail settings saved on the console self-test page |
-| `SAVE_SDK` | retail games integrating the Jogos SDK for ad revenue | SDK self-test data saved for the current version |
+| `SAVE_SDK` | retail games with ads enabled (integrating the Jogos SDK for ad revenue) | SDK self-test data saved for the current version |
 | `SAVE_OPTION_DEMO` | buy-out (`gameMonentization = 2`) | Demo settings saved |
 | `SAVE_SDK_DEMO` | buy-out | Demo SDK self-test data saved |
 

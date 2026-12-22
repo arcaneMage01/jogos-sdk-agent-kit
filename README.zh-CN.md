@@ -9,11 +9,17 @@
 
 - `.agents/skills/` — 按引擎划分的技能；agent 只需读一个文件即可完成接入
 - `examples/` — 四个可运行工程（H5 / Cocos / three.js / Unity），复制后即可改造
-- `shared/jogos-bridge.js` — 与引擎无关的接入层，封装生命周期 / 广告 / 存档 / Banner 的常见坑
+- `shared/jogos-boot.js` + `shared/jogos-bridge.js` — 页面先行 SDK 启动（在 `<head>` 中立即开始下载，`DOMContentLoaded` 时触发 `init` + `loadingStart`）以及与引擎无关的接入层，封装生命周期 / 广告 / 存档 / Banner 的常见坑
 - `tools/` — 本地静态服务器与接入自检脚本
 
 > 官方文档：<https://docs.jogos.com/guide/sdk/introduction.html>
 > 覆盖范围：**H5 / Cocos / three.js / Unity WebGL**；四个示例都是同一个可玩的金币游戏。
+
+> **平台 SDK 接入是所有上架游戏都必须的——可选的是“是否接入广告”。** 每个游戏都必须加载 SDK
+> 并完成规定的生命周期（`init` → `loadingStart` → `loadingEnd`），即使是永远不展示广告的免费游戏
+> 也一样。唯一**必须由用户确认、禁止盲猜**的是：这个游戏是否需要接入广告（广告变现）。请在改动
+> 代码前和 `save_game_settings` 前向用户确认。`isAdService` 与初始广告确认联动：确认接入广告时**必须
+> 开启**（`true`）；不接广告时**不需要开启**。
 
 > 本文档为 [英文版 README](README.md) 的中文译本；如两版存在差异，以英文版为准。
 
@@ -30,7 +36,8 @@
 │   ├── jogos-threejs-integration/ # three.js / PlayCanvas and other WebGL engines
 │   └── jogos-publish/             # Store publishing through the Jogos MCP server
 ├── shared/
-│   ├── jogos-bridge.js            # Engine-agnostic layer (shared by H5/three.js examples)
+│   ├── jogos-boot.js              # Page-first SDK boot (download in head, init+loadingStart on DOMContentLoaded)
+│   ├── jogos-bridge.js            # Engine-agnostic layer (reuses jogos-boot; shared by H5/three.js examples)
 │   └── page-shell.js              # Browser default-behavior fixes (scroll/context menu/selection)
 ├── examples/
 │   ├── h5-canvas/                 # Vanilla Canvas playable example (Coin Rush)
@@ -43,7 +50,8 @@
 │   ├── pitfalls.md                # 33 real pitfalls (symptom / cause / fix)
 │   ├── requirements.md            # Platform requirements + ad rules + bundle limits
 │   ├── acceptance.md              # Pre-submission acceptance checklist
-│   └── publish-mcp.md             # Store publishing through the Jogos MCP server
+│   ├── publish-mcp.md             # Store publishing through the Jogos MCP server
+│   └── ChangeLogs/                # Dated change log, one file per day (YYYY-MM-DD.md)
 └── tools/
     ├── serve.py                   # Local static server (no-store so edits take effect)
     ├── verify_integration.py      # Static scan of build output for integration points
@@ -76,34 +84,42 @@ http://127.0.0.1:8080/examples/h5-canvas/?mock=1
 
 ## 集成契约（所有引擎一致）
 
-只有 `init` 的顺序是硬性要求；加载上报属于推荐项：
+所有游戏都必须走完生命周期：`init` → `loadingStart` → 首个 bundle / 场景加载完成 → `loadingEnd`。
 
 ```js
-// 1. Load the SDK script (index.html)
-// <script src="https://www.jogos.com/sdk/jogos-sdk-v1.js"></script>
+// 1. index.html <head>：立即开始下载 SDK，并在 DOMContentLoaded 时调用 init + loadingStart，
+//    与引擎 / 游戏资源并行加载（禁止在引擎启动后再由游戏代码下载或初始化 SDK，否则会变成串行等待）
+// <script src="shared/jogos-boot.js"></script>
 
-// 2. Initialize and await completion; no other API may be called before this
-const systemInfo = await window.JOGOS_SDK.init();
+// 2. 游戏代码：与 SDK 启动并行加载资源，然后等待页面侧启动 Promise
+await loadAssets();
+const systemInfo = await window.JOGOS_SDK_BOOT_PROMISE; // init 与 loadingStart 已经在页面侧完成
 
-// 3. Recommended (not mandatory): tell the platform loading started
-await window.JOGOS_SDK.game.loadingStart();
-
-// 4. Recommended (not mandatory): first bundle + first scene loaded, player can act
+// 3. 必须：首个 bundle + 首个场景就绪、真正可玩后上报
 await window.JOGOS_SDK.game.loadingEnd();
 
-// 5. Pause/resume (level end, menu open, focus loss)
+// 4. 暂停 / 恢复（关卡结束、菜单、失焦）
 await window.JOGOS_SDK.game.pause();
 await window.JOGOS_SDK.game.continuePlay();
 ```
 
-三条硬性规则：
+如果没有使用启动脚本，请从 `index.html` 加载 SDK，并在
+`document.addEventListener('DOMContentLoaded', ...)` 里调用 `init()` + `loadingStart()`。Unity 使用
+自带的 `jogos-boot.js`；Cocos 通过 `build-templates/web-mobile/` 复用同一个页面启动脚本（参考
+`examples/cocos-demo/`）。
 
-1. **在 `init` 之前调用任何接口都会抛 `460`**，且 `init` 只能执行一次（请缓存 Promise）。
-2. **`loadingStart` / `loadingEnd` 已不是强制项**，但推荐使用：`loadingStart` 放在 `init` 之后，
-   `loadingEnd` 放在首个 bundle 与首个场景都加载完成之后。如果要上报，`loadingEnd` 必须表示
-   "真正可玩"，绝不能是首帧渲染。
+四条硬性规则：
+
+1. **页面先行启动**：在 `index.html` `<head>` 中开始下载 SDK，`DOMContentLoaded` 时调用 `init()` +
+   `loadingStart()`，与引擎 / 资源并行。`init` 之前调用任何接口都会抛 `460`，且 `init` 只能执行一次
+   （复用页面侧 Promise / 缓存 Promise）。
+2. **`loadingStart` 与 `loadingEnd` 都是必须的**：`loadingStart` 紧跟在 `init` 之后，`loadingEnd`
+   放在首个 bundle 与首个场景加载完成之后。`loadingEnd` 必须表示"真正可玩"，绝不能是首帧渲染。
 3. **激励广告只在 `onfinished` 发放奖励**，绝不能在 `onerror` 发放；不要依赖
    `onstarted → onfinished` 的顺序（存在直接走 `finished` 的路径）。
+4. **是否接入广告是可选项，但必须由用户明确确认（禁止盲猜）。** 最初的广告确认直接决定
+   `isAdService`：确认接广告必须开启（`true`），不接广告不需要开启。不接广告不会免除 SDK 接入与
+   生命周期，只是不调用广告接口。
 
 ---
 
@@ -151,8 +167,10 @@ cp -r .agents/skills/jogos-sdk-core .agents/skills/jogos-h5-integration <your-ga
 把下面这段直接交给 agent：
 
 ```
-Integrate the Jogos SDK into the current game following .agents/skills/jogos-sdk-core/SKILL.md:
-- init first, then loadingStart; loadingEnd once assets are ready
+先向用户确认本游戏是否接入广告——禁止盲猜（SDK 接入本身是必须的）。
+随后按以下技能把 Jogos SDK 接入当前游戏：.agents/skills/jogos-sdk-core/SKILL.md
+- 页面先行启动：index.html <head> 中引入 jogos-boot.js，DOMContentLoaded 时 init + loadingStart，与资源并行
+- 可玩后调用 loadingEnd（所有生命周期调用均为必须）
 - pause/continuePlay on blur/focus; pause and mute during ads
 - grant rewarded ads only on onfinished; interstitial only on level end
 - save with a stable localStorage key; do not call synchronizeToCloud frequently
@@ -165,33 +183,32 @@ Integrate the Jogos SDK into the current game following .agents/skills/jogos-sdk
 
 | 引擎 | 状态 | 接入方式 | 示例 |
 |---|---|---|---|
-| 纯 H5 / Canvas / Phaser / Construct | ✅ | HTML5 SDK + `shared/jogos-bridge.js` | `examples/h5-canvas` |
-| three.js / PlayCanvas / Babylon | ✅ | 与 H5 相同 | `examples/threejs-demo` |
-| Cocos Creator 3.x | ✅ | 平台 TypeScript 封装 + `JogosBridge.ts` | `examples/cocos-demo` |
-| Cocos Creator 2.x | ✅ | 同一个 HTML5 SDK（API 完全一致） | 见 `jogos-cocos-integration` |
-| Unity WebGL | ✅ | `JogosSDK` 源码工程（v1.4.0）+ 页面先行 `jogos-boot.js`（引擎启动前就开始下载 SDK 并 init）+ 可玩 IAA 示例 | `examples/unity-demo` |
+| 纯 H5 / Canvas / Phaser / Construct | ✅ | 页面先行 `shared/jogos-boot.js` + HTML5 SDK + `shared/jogos-bridge.js` | `examples/h5-canvas` |
+| three.js / PlayCanvas / Babylon | ✅ | 与 H5 相同（页面先行 `jogos-boot.js`） | `examples/threejs-demo` |
+| Cocos Creator 3.x | ✅ | 页面先行 `jogos-boot.js` 构建模板 + 平台 TypeScript 封装 + `JogosBridge.ts` | `examples/cocos-demo` |
+| Cocos Creator 2.x | ✅ | 同一个 HTML5 SDK（API 完全一致）+ 页面先行 `jogos-boot.js` | 见 `jogos-cocos-integration` |
+| Unity WebGL | ✅ | `JogosSDK` 源码工程（v1.4.0）+ 页面先行 `jogos-boot.js`（`<head>` 中开始下载，`DOMContentLoaded` 时 `init` + `loadingStart`）+ 可玩 IAA 示例 | `examples/unity-demo` |
 
 ---
 
-## 完整流程（接入 → 提审上架）
+## 完整流程（确认广告 → 接入 SDK → 提审上架）
 
-一张图看完整条路径：接入 SDK → 过两道关卡 → 备好物料 → 通过 MCP 建游戏并提审。图中每个菱形都是真实的
-分支，走错就会卡住。
+一张图看完整条路径：**先问用户本游戏是否接入广告（禁止盲猜）**，然后接入必须的 SDK 生命周期、过两道
+关卡、备好物料，再通过 MCP 建游戏并提审。图中每个菱形都是真实的分支，走错就会卡住。
 
 ```mermaid
 flowchart TD
-    START(["游戏准备接入"]) --> ENG{"引擎？"}
+    START(["游戏准备接入"]) --> ASK{"先向用户确认：<br/>本游戏是否接入广告？"}
+    ASK -->|"接"| ADSY["接入广告<br/>isAdService: true<br/>SDK 接入仍然必须"]
+    ASK -->|"不接"| ADSN["不调用广告 / 无广告收益<br/>isAdService 无需开启<br/>SDK 接入仍然必须"]
+    ADSY --> ENG{"引擎？"}
+    ADSN --> ENG
     ENG -->|"H5 / three.js / Cocos 2.x-3.x"| SK["对应引擎技能 jogos-ENGINE-integration<br/>+ jogos-sdk-core"]
     ENG -->|"Unity WebGL"| UNI["examples/unity-demo<br/>+ 页面侧 jogos-boot.js"]
     SK --> CORE
     UNI --> CORE
-    CORE["init → loadingStart → 可玩 → loadingEnd<br/>广告 / 排行榜 / 存档 / Banner / 内购"]
-    CORE --> ADS{"用 SDK 接广告？"}
-    ADS -->|"接"| ADSY["isAdService: true<br/>自测多一项 SAVE_SDK，有广告收益"]
-    ADS -->|"不接"| ADSN["isAdService: false<br/>照样能上架，但没有收益"]
-    ADSY --> GATE
-    ADSN --> GATE
-    GATE["两道关卡<br/>python tools/verify_integration.py<br/>python tools/jogos_test.py"]
+    CORE["必须：页面先行启动（<head> 下载，DOMContentLoaded 时 init+loadingStart）<br/>init → loadingStart → 可玩 → loadingEnd<br/>广告（仅已确认时）/ 排行榜 / 存档 / Banner / 内购"]
+    CORE --> GATE["两道关卡<br/>python tools/verify_integration.py<br/>python tools/jogos_test.py"]
     GATE -->|"失败"| FIX["修复构建并重跑"]
     FIX --> GATE
     GATE -->|"通过"| ZIP["打包成 .zip<br/>首包 PC 50MB / 移动 25MB，总计 500MB"]
@@ -201,7 +218,7 @@ flowchart TD
     RN --> NAME
     NAME -->|"available: true"| UP["upload_cover + upload_video<br/>视频 status 必须为 ready"]
     UP --> CG["create_game - 第一步<br/>isAiGame 必须先与用户确认"]
-    CG --> SG["save_game_settings - 第二步<br/>引擎 / 平台 / V1.0.0<br/>isAdService 必须先与用户确认"]
+    CG --> SG["save_game_settings - 第二步<br/>引擎 / 平台 / V1.0.0<br/>isAdService 与初始广告确认联动<br/>（接广告必须 true，不接无需开启）"]
     SG --> UG["upload_game_package<br/>4MB 分片 → completeUrl"]
     UG --> GD["轮询 get_game，等 gameFileUrl 变成真实路径<br/>errorCode 548 = 成功"]
     GD --> INREV{"get_publish_status<br/>是否在审核中？"}
@@ -210,7 +227,7 @@ flowchart TD
     WD --> QA
     INREV -->|"是，且不可撤回"| WAIT["等官方审核通过/驳回<br/>不要重复提交"]
     WAIT --> RV
-    QA -->|"否"| CS["后台自测页保存<br/>SAVE_OPTION / SAVE_SDK / demo 两项"]
+    QA -->|"否"| CS["后台自测页保存<br/>SAVE_OPTION + SAVE_SDK（接广告时）/ demo 两项"]
     CS --> QA
     QA -->|"是"| PG["publish_game<br/>只提交审核，不会直接上线"]
     PG --> RV{"审核结果"}
@@ -222,8 +239,8 @@ flowchart TD
 
 | 分支 | 走向 | 处理方式 |
 |---|---|---|
+| 广告 | 接 / 不接 | **先问用户，禁止盲猜。** 两个分支都必须接入 SDK 并走完生命周期；`save_game_settings` 的 `isAdService` 与初始广告确认联动——接广告必须开启（`true`），不接广告不需要开启。只有 `true` 且真实接入广告才有收益，也只有 `true` 会让自测多出 `SAVE_SDK` |
 | 引擎 | H5 / three.js / Cocos / Unity | 读对应引擎技能——API 一致，封装不同 |
-| 广告 | 接 / 不接 | `save_game_settings` 的 `isAdService`；只有 `true` 且真接了 SDK 才有收益，也只有 `true` 会让自测多出 `SAVE_SDK` |
 | 两道关卡 | 通过 / 失败 | 非零退出即停；每个 FAIL 都要解释清楚再继续 |
 | `check_game_name` | 可用 / 重名 | 重名就停下、什么都不传，先换名——重名只会在后面的 `create_game` 才被拒 |
 | 已在审核中（`versionStatus = 0`） | 可撤回 / 不可撤回 | 可撤回：先撤回再提审（MCP 暂无撤回接口，先用后台撤回，再轮询到 `versionStatus` 离开 `0`）；不可撤回：只能等官方通过或驳回，绝不重复提交 |
@@ -236,9 +253,14 @@ flowchart TD
 
 ### 几条容易踩的说明
 
+- **改动代码前和发布前先向用户确认本游戏是否接入广告，禁止盲猜。** 不接广告仍然必须接入 SDK 并完成
+  `init` → `loadingStart` → `loadingEnd`，只是不调用广告接口，`isAdService` 无需开启。
+- **页面先行启动**：在 `<head>` 中引入 `jogos-boot.js`，立即开始下载 SDK，并在 `DOMContentLoaded` 时
+  调用 `init` + `loadingStart`，与引擎 / 资源并行加载。禁止在引擎启动后再由游戏代码下载或初始化 SDK，
+  否则会变成串行等待。
 - 不确定 token 属于哪个开发者账号时，先调 `whoami` / `get_user_info`。
 - `check_game_name` 要在**任何**封面、视频、游戏包上传之前跑；`create_game` 提交时还会再校验一次。
-- `isAiGame`（建游戏）和 `isAdService`（第二步）必须问用户，别照抄示例。
+- `isAiGame`（建游戏）和广告接入决定（联动第二步的 `isAdService`）必须问用户，别照抄示例。
 - 已提交过的游戏迭代：提审前先 `get_publish_status`；审核中（`versionStatus = 0`、`pendingReview: true`）
   绝不能再提交一次——仍可撤回就去后台撤回，不可撤回就等官方通过或驳回。
 - `publish_game` 只进审核，是否上架由平台决定。
@@ -274,7 +296,7 @@ python tools/jogos_test.py <your-build-dir>
 |---|---|---|
 | 1.1–1.2 | `init()` 被调用并 resolve | SDK 缺失、被拦截，或 init 永不结束 |
 | 1.3 | init resolve 之前没有存档访问 | 业务代码过早访问了 localStorage / IndexedDB |
-| 2.1 | init 之后调用 `loadingStart`，之后调用 `loadingEnd` | 顺序错误；缺少 `loadingEnd` 仅为警告（上报是可选行为） |
+| 2.1 | init 之后调用 `loadingStart`，之后调用 `loadingEnd` | 顺序错误或缺少任一调用（两者均为必须） |
 | 3.1 / 3.3 | 失焦 → `game.pause()`，聚焦 → `game.continuePlay()` | 缺少焦点处理 |
 | 3.2 / 3.4 | 游戏真的停下来并能恢复 | 调用了 `pause()` 但游戏仍在运行 |
 | 3.5 | visibilitychange 暂停 / 恢复 | window blur 与标签切换都无法暂停游戏 |
@@ -321,18 +343,22 @@ get_guidelines → list_catalog → check_game_name → upload_cover → create_
               → upload_game_package → get_publish_status (qa) → publish_game
 ```
 
-开始前需要知道五件事：
+开始前需要知道六件事：
 
+- **先向用户确认是否接入广告（禁止盲猜）**：改动代码前和 `save_game_settings` 前都要问；无论接不接
+  广告，SDK 接入与生命周期都是必须的；`isAdService` 与初始广告确认联动（接广告必须开启 `true` /
+  不接无需开启）
 - **先查游戏名**：在传任何封面、视频、游戏包之前，`check_game_name` 必须返回 `available: true`；
   重名只会在后面的 `create_game` 才被拒，那时物料已经白传了
 - 上传是**两步票据**：工具返回一次性 URL，文件字节 POST 到该 URL，绝不要把字节放进工具参数
 - `publish_game` 仅提交审核，不会直接发布
-- 提审会被后台自测拦截（`qa.checks`）：`SAVE_OPTION`，买断制游戏还需 demo 两项；
-  缺失项会以 `GAME_VERSION_QA_ERROR` 返回
+- 提审会被后台自测拦截（`qa.checks`）：`SAVE_OPTION`、接入广告时的 `SAVE_SDK`，买断制游戏还需
+  demo 两项；缺失项会以 `GAME_VERSION_QA_ERROR` 返回
 - `create_game` 的 `isAiGame` 由开发者自行设置（`1` = AI 游戏）：纯粹是游戏类型标记，便于平台归类，无其他行为
 
-广告收益：游戏不接 Jogos SDK 也能通过 MCP 提交上架，但没有收益。要做广告变现，必须接入 SDK，
-并在 `save_game_settings` 传 `"isAdService": true`，否则游戏内广告接口无法调用。
+广告收益：**所有游戏都必须接入 Jogos SDK**，但不接广告就没有收益。要做广告变现，必须由用户确认
+需要广告，接入 SDK + 广告调用，并在 `save_game_settings` 传 `"isAdService": true`，否则游戏内广告接口
+无法调用。用户不接广告时，保留必须的 SDK 接入、不调用广告接口，`isAdService` 无需开启。
 
 安装配置、已验证的响应结构、状态码、OAuth discovery 的坑，以及留给平台的待确认问题：
 [docs/publish-mcp.md](docs/publish-mcp.md)。
@@ -342,9 +368,12 @@ get_guidelines → list_catalog → check_game_name → upload_cover → create_
 
 ## 平台要求（摘要）
 
+- **所有游戏都必须接入 Jogos SDK**——是否接入广告可选项，但必须向用户确认（禁止盲猜）：只有用户
+  确认接入广告时才开启 `isAdService`，禁止自行假定
 - 广告只能通过 Jogos SDK 请求；**禁止使用任何第三方广告 SDK**
 - 插屏仅用于关卡切换 / 玩家死亡 / 地图加载；绝不能在按钮点击或战斗过程中展示
-- 每个游戏都必须调用 `init`；`loadingStart` / `loadingEnd` 为推荐项，非强制
+- 每个游戏都必须调用 `init` 并完成 `loadingStart` → `loadingEnd`；免费无广告的游戏同样要接入 SDK
+  与生命周期，只是不调用广告接口
 - 首包：PC ≤ 50MB，移动端 ≤ 25MB；总包体：PC ≤ 500MB，移动端 ≤ 250MB
 - 必须支持 Chrome / Edge 以及移动端触摸；桌面端默认横屏
 - 必须支持英文（排名前三的驳回原因）

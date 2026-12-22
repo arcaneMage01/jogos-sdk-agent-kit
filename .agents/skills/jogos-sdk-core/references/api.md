@@ -68,8 +68,8 @@ Mind the spelling: the official field is `invateArgs`, **not** `inviteArgs`.
 ## game
 
 ```ts
-game.loadingStart(): Promise<void>    // recommended (not mandatory): call after init
-game.loadingEnd(): Promise<void>      // recommended (not mandatory): when the player can act
+game.loadingStart(): Promise<void>    // required: call right after init
+game.loadingEnd(): Promise<void>      // required: when the player can act
 game.pause(): Promise<void>
 game.continuePlay(): Promise<void>
 game.happytime(): Promise<void>                        // celebration; platform limit 1 per 3 minutes

@@ -2,13 +2,16 @@
 
 Format: **symptom → cause → fix**. Items marked 💥 are frequent submission/production incidents.
 
+> **SDK integration is mandatory for every game; serving ads is optional but must be confirmed with the
+> user (never guessed).** Every game, including a free game with no ads, must complete
+> `init` → `loadingStart` → `loadingEnd`.
+
 ***
 
 ## 1. Lifecycle
 
-> `loadingStart` / `loadingEnd` are **no longer mandatory**. Items 3–5 only apply if you choose to report
-> loading. The recommended order is: `loadingStart` after `init`, `loadingEnd` once the first bundle +
-> first scene are loaded.
+> `init`, `loadingStart` and `loadingEnd` are all **mandatory** for every game. The required order is:
+> `loadingStart` after `init`, `loadingEnd` once the first bundle + first scene are loaded.
 
 ### 1. 💥 `460 Can only be called after the successful call of the JOGOS_SDK.init method` right at startup
 
@@ -38,19 +41,30 @@ async init() {
 }
 ```
 
-### 3. Missing `loadingStart` / `loadingEnd` (optional, does not break integration)
+### 3. Missing `loadingStart` / `loadingEnd` (breaks the required lifecycle)
 
-**Symptom**: the console does not show loading duration.
+**Symptom**: the console does not show loading duration, and the required SDK lifecycle is incomplete.
 **Cause**: only `init` was integrated.
-**Fix**: loading reports are no longer mandatory. If you want them, call `loadingStart` after `init`
-and `loadingEnd` once the game is actually playable.
+**Fix**: call `loadingStart` right after `init` resolves and `loadingEnd` once the game is actually
+playable. Both are mandatory for every game, including free games without ads.
 
-**Unity**: start the SDK download and call `init`/`loadingStart` from the page, not from
-`StartLoad.Start()`. Insert `<script src="jogos-boot.js"></script>` as the first script of your own
-`index.html` `<head>`; the provided `Assets/WebGLTemplates/Jogos/` is only a reference example, and a
-custom template, preprocessor, or post-build insertion is equally valid. C# only starts after wasm/data
-download, wasm compile and engine boot, so a download or report started in C# both shortens the measured
-duration and adds a second wait at the end of the funnel.
+**Start the SDK page-first (all engines) — never from game/engine code after the engine boots.**
+Put `<script src="jogos-boot.js"></script>` as the first script in `index.html` `<head>`, before any
+stylesheet and before the engine/game scripts. It starts the `jogos-sdk-v1.js` download in the same
+tick (parallel with the engine bundle / `.wasm` / assets), then calls `init()` + `loadingStart()` on
+`DOMContentLoaded`; game code only consumes the page-side promise and reports `loadingEnd` when
+playable.
+
+- H5 / three.js: `shared/jogos-boot.js` + `shared/jogos-bridge.js` (`JogosBridge.boot()` reuses it).
+- Cocos: copy `shared/jogos-boot.js` into `build-templates/web-mobile/` with a custom `index.html`
+  (reference: `examples/cocos-demo/build-templates/web-mobile/`).
+- Unity: copy `jogos-boot.js` from `examples/unity-demo/Assets/WebGLTemplates/Jogos/TemplateData/`
+  (the provided template folder is only a reference example; a custom template, preprocessor, or
+  post-build insertion is equally valid) and make it the first script of the integrator's own
+  `index.html` `<head>`.
+
+C#/scene scripts do not run until the engine has booted, so a download or report started in C# or
+`onLoad` both shortens the measured duration and adds a second serial wait at the end of the funnel.
 
 **Bound `init` with a timeout as well.** `init` only resolves - when the page is embedded and the host
 never answers `@sdk/init`, the promise stays pending forever (the internal 10 s guard only redirects

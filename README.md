@@ -10,11 +10,18 @@ structure **an agent can execute directly**:
 
 - `.agents/skills/` — per-engine skills; an agent reads one file and can finish the integration
 - `examples/` — four runnable projects (H5 / Cocos / three.js / Unity); copy and adapt
-- `shared/jogos-bridge.js` — engine-agnostic integration layer that wraps lifecycle/ads/save/banner pitfalls
+- `shared/jogos-boot.js` + `shared/jogos-bridge.js` — page-first SDK boot (download in `<head>`, `init` + `loadingStart` on `DOMContentLoaded`) and engine-agnostic layer wrapping lifecycle/ads/save/banner pitfalls
 - `tools/` — local static server plus an integration self-check script
 
 > Official docs: <https://docs.jogos.com/guide/sdk/introduction.html>
 > Coverage: **H5 / Cocos / three.js / Unity WebGL**; all four examples are the same playable coin game.
+
+> **SDK integration is mandatory for every game listed on the platform — serving ads is optional.**
+> Every game must load the SDK and complete the required lifecycle (`init` → `loadingStart` →
+> `loadingEnd`), even a free game that will never show ads. The one decision that **must** come from the
+> user (never guessed) is whether the game serves ads: ask before changing code and before
+> `save_game_settings`. `isAdService` is linked to that initial ads confirmation — ads confirmed: it **must**
+> be enabled (`true`); ads declined: it does **not** need to be enabled.
 
 ---
 
@@ -29,7 +36,8 @@ structure **an agent can execute directly**:
 │   ├── jogos-threejs-integration/ # three.js / PlayCanvas and other WebGL engines
 │   └── jogos-publish/             # Store publishing through the Jogos MCP server
 ├── shared/
-│   ├── jogos-bridge.js            # Engine-agnostic layer (shared by H5/three.js examples)
+│   ├── jogos-boot.js              # Page-first SDK boot (download in head, init+loadingStart on DOMContentLoaded)
+│   ├── jogos-bridge.js            # Engine-agnostic layer (reuses jogos-boot; shared by H5/three.js examples)
 │   └── page-shell.js              # Browser default-behavior fixes (scroll/context menu/selection)
 ├── examples/
 │   ├── h5-canvas/                 # Vanilla Canvas playable example (Coin Rush)
@@ -42,7 +50,8 @@ structure **an agent can execute directly**:
 │   ├── pitfalls.md                # 33 real pitfalls (symptom / cause / fix)
 │   ├── requirements.md            # Platform requirements + ad rules + bundle limits
 │   ├── acceptance.md              # Pre-submission acceptance checklist
-│   └── publish-mcp.md             # Store publishing through the Jogos MCP server
+│   ├── publish-mcp.md             # Store publishing through the Jogos MCP server
+│   └── ChangeLogs/                # Dated change log, one file per day (YYYY-MM-DD.md)
 └── tools/
     ├── serve.py                   # Local static server (no-store so edits take effect)
     ├── verify_integration.py      # Static scan of build output for integration points
@@ -75,34 +84,45 @@ cannot load at all, and **must never be used as acceptance evidence**.
 
 ## Integration contract (identical for every engine)
 
-Only the `init` order is a hard requirement; loading reports are recommended:
+The lifecycle is mandatory for every game: `init` → `loadingStart` → first bundle/scene loaded →
+`loadingEnd`.
 
 ```js
-// 1. Load the SDK script (index.html)
-// <script src="https://www.jogos.com/sdk/jogos-sdk-v1.js"></script>
+// 1. index.html <head>: start the SDK download immediately and run init + loadingStart on
+//    DOMContentLoaded, in parallel with the engine/game assets (NEVER download/init from game code
+//    after the engine has booted — that makes the funnel serial).
+// <script src="shared/jogos-boot.js"></script>
 
-// 2. Initialize and await completion; no other API may be called before this
-const systemInfo = await window.JOGOS_SDK.init();
+// 2. Game code: load assets in parallel, then await the page-side boot promise
+await loadAssets();
+const systemInfo = await window.JOGOS_SDK_BOOT_PROMISE; // init + loadingStart already succeeded
 
-// 3. Recommended (not mandatory): tell the platform loading started
-await window.JOGOS_SDK.game.loadingStart();
-
-// 4. Recommended (not mandatory): first bundle + first scene loaded, player can act
+// 3. Required: report the game is playable once the first bundle + first scene are ready
 await window.JOGOS_SDK.game.loadingEnd();
 
-// 5. Pause/resume (level end, menu open, focus loss)
+// 4. Pause/resume (level end, menu open, focus loss)
 await window.JOGOS_SDK.game.pause();
 await window.JOGOS_SDK.game.continuePlay();
 ```
 
-Three hard rules:
+Without the boot script, load the SDK from `index.html` and call `init()` + `loadingStart()` inside
+`document.addEventListener('DOMContentLoaded', ...)`. Unity uses its own `jogos-boot.js`; Cocos uses
+the same page boot through `build-templates/web-mobile/` (reference in `examples/cocos-demo/`).
 
-1. **Calling anything before `init` throws `460`**, and `init` may only run once (cache the promise).
-2. **`loadingStart` / `loadingEnd` are no longer mandatory** but recommended: `loadingStart` after `init`,
-   `loadingEnd` once the first bundle + first scene are loaded. If you use it, `loadingEnd` must mean
-   "truly playable" — never first-frame rendering.
+Four hard rules:
+
+1. **Boot page-first**: start the SDK download in `index.html` `<head>` and call `init()` +
+   `loadingStart()` on `DOMContentLoaded`, in parallel with engine/assets. Calling anything before
+   `init` throws `460`, and `init` may only run once (cache/reuse the page promise).
+2. **`loadingStart` and `loadingEnd` are mandatory**: `loadingStart` right after `init`, `loadingEnd`
+   once the first bundle + first scene are loaded. `loadingEnd` must mean "truly playable" — never
+   first-frame rendering.
 3. **Rewarded ads grant only on `onfinished`**, never on `onerror`; do not rely on
    `onstarted → onfinished` ordering (a direct `finished` path exists).
+4. **Ad serving is optional but must be explicitly confirmed by the user (never guessed).** That
+   initial ads confirmation drives `isAdService`: ads confirmed ⇒ it must be enabled (`true`); ads
+   declined ⇒ it does not need to be enabled. Not serving ads does not remove SDK integration or the
+   lifecycle.
 
 ---
 
@@ -149,8 +169,10 @@ cp -r .agents/skills/jogos-sdk-core .agents/skills/jogos-h5-integration <your-ga
 **Option C: one-line task template**
 
 ```
-Integrate the Jogos SDK into the current game following .agents/skills/jogos-sdk-core/SKILL.md:
-- init first, then loadingStart; loadingEnd once assets are ready
+First ask the user whether this game serves ads — never guess (SDK integration itself is mandatory).
+Then integrate the Jogos SDK into the current game following .agents/skills/jogos-sdk-core/SKILL.md:
+- page-first boot: jogos-boot.js in index.html <head>, init + loadingStart on DOMContentLoaded in parallel with assets
+- loadingEnd once playable (all lifecycle calls mandatory)
 - pause/continuePlay on blur/focus; pause and mute during ads
 - grant rewarded ads only on onfinished; interstitial only on level end
 - save with a stable localStorage key; do not call synchronizeToCloud frequently
@@ -163,33 +185,33 @@ Integrate the Jogos SDK into the current game following .agents/skills/jogos-sdk
 
 | Engine | Status | Integration | Example |
 |---|---|---|---|
-| Vanilla H5 / Canvas / Phaser / Construct | ✅ | HTML5 SDK + `shared/jogos-bridge.js` | `examples/h5-canvas` |
-| three.js / PlayCanvas / Babylon | ✅ | Same as H5 | `examples/threejs-demo` |
-| Cocos Creator 3.x | ✅ | Platform TypeScript wrapper + `JogosBridge.ts` | `examples/cocos-demo` |
-| Cocos Creator 2.x | ✅ | Same HTML5 SDK (identical API) | See `jogos-cocos-integration` |
-| Unity WebGL | ✅ | `JogosSDK` source project (v1.4.0) + page-first `jogos-boot.js` (SDK download + `init` before the engine boots) + playable IAA demo | `examples/unity-demo` |
+| Vanilla H5 / Canvas / Phaser / Construct | ✅ | Page-first `shared/jogos-boot.js` + HTML5 SDK + `shared/jogos-bridge.js` | `examples/h5-canvas` |
+| three.js / PlayCanvas / Babylon | ✅ | Same as H5 (page-first `jogos-boot.js`) | `examples/threejs-demo` |
+| Cocos Creator 3.x | ✅ | Page-first `jogos-boot.js` build template + platform TypeScript wrapper + `JogosBridge.ts` | `examples/cocos-demo` |
+| Cocos Creator 2.x | ✅ | Same HTML5 SDK (identical API) with page-first `jogos-boot.js` | See `jogos-cocos-integration` |
+| Unity WebGL | ✅ | `JogosSDK` source project (v1.4.0) + page-first `jogos-boot.js` (download in `<head>`, `init` + `loadingStart` on `DOMContentLoaded`) + playable IAA demo | `examples/unity-demo` |
 
 ---
 
-## End-to-end flow (integration → review)
+## End-to-end flow (ads confirm → integration → review)
 
-One picture for the whole path: integrate the SDK, clear the two gates, prepare the assets, then create
-and submit the game over MCP. Every diamond is a real branch where the flow can stop.
+One picture for the whole path: **ask the user whether the game serves ads first** (never guess), then
+integrate the mandatory SDK lifecycle, clear the two gates, prepare the assets, and create/submit the
+game over MCP. Every diamond is a real branch where the flow can stop.
 
 ```mermaid
 flowchart TD
-    START(["Game is ready to integrate"]) --> ENG{"Engine?"}
+    START(["Game is ready to integrate"]) --> ASK{"Confirm with the user first:<br/>does the game serve ads?"}
+    ASK -->|"yes"| ADSY["Serve ads<br/>isAdService: true<br/>SDK integration still mandatory"]
+    ASK -->|"no"| ADSN["No ad calls / no ad revenue<br/>isAdService not enabled<br/>SDK integration STILL mandatory"]
+    ADSY --> ENG{"Engine?"}
+    ADSN --> ENG
     ENG -->|"H5 / three.js / Cocos 2.x-3.x"| SK["engine skill jogos-ENGINE-integration<br/>+ jogos-sdk-core"]
     ENG -->|"Unity WebGL"| UNI["examples/unity-demo<br/>+ page-side jogos-boot.js"]
     SK --> CORE
     UNI --> CORE
-    CORE["init → loadingStart → playable → loadingEnd<br/>ads / ranking / save / banner / IAP"]
-    CORE --> ADS{"Serve ads through the SDK?"}
-    ADS -->|"yes"| ADSY["isAdService: true<br/>qa gate adds SAVE_SDK, ad revenue on"]
-    ADS -->|"no"| ADSN["isAdService: false<br/>publishes fine, earns nothing"]
-    ADSY --> GATE
-    ADSN --> GATE
-    GATE["Two gates<br/>python tools/verify_integration.py<br/>python tools/jogos_test.py"]
+    CORE["Required: page-first boot (download in head, init+loadingStart on DOMContentLoaded)<br/>init → loadingStart → playable → loadingEnd<br/>ads (only if confirmed) / ranking / save / banner / IAP"]
+    CORE --> GATE["Two gates<br/>python tools/verify_integration.py<br/>python tools/jogos_test.py"]
     GATE -->|"FAIL"| FIX["Fix the build and re-run"]
     FIX --> GATE
     GATE -->|"PASS"| ZIP["Web build as .zip<br/>first bundle PC 50MB / mobile 25MB, total 500MB"]
@@ -199,7 +221,7 @@ flowchart TD
     RN --> NAME
     NAME -->|"available: true"| UP["upload_cover + upload_video<br/>video status must be ready"]
     UP --> CG["create_game - step 1<br/>confirm isAiGame with the user"]
-    CG --> SG["save_game_settings - step 2<br/>engine / platforms / V1.0.0<br/>confirm isAdService with the user"]
+    CG --> SG["save_game_settings - step 2<br/>engine / platforms / V1.0.0<br/>isAdService follows the initial ads confirmation<br/>(true if ads confirmed, not enabled if declined)"]
     SG --> UG["upload_game_package<br/>4MB chunks → completeUrl"]
     UG --> GD["get_game until gameFileUrl is a real path<br/>errorCode 548 = success"]
     GD --> INREV{"get_publish_status<br/>already in review?"}
@@ -208,7 +230,7 @@ flowchart TD
     WD --> QA
     INREV -->|"yes, not withdrawable"| WAIT["Wait for approval or rejection<br/>do not submit again"]
     WAIT --> RV
-    QA -->|"no"| CS["Console self-test page<br/>SAVE_OPTION / SAVE_SDK / demo pair"]
+    QA -->|"no"| CS["Console self-test page<br/>SAVE_OPTION + SAVE_SDK (ads enabled) / demo pair"]
     CS --> QA
     QA -->|"yes"| PG["publish_game<br/>submits for review only"]
     PG --> RV{"Review result"}
@@ -220,8 +242,8 @@ The branches, and what to do at each one:
 
 | Branch | Outcome | Action |
 |---|---|---|
+| Ads | yes / no | **Ask the user first, never guess.** SDK integration/lifecycle is mandatory in both branches; `isAdService` in `save_game_settings` follows the initial ads confirmation — ads confirmed: must be enabled (`true`); ads declined: does not need to be enabled. Only `true` + actual ad calls through the SDK earn, and only `true` adds `SAVE_SDK` to the gate |
 | Engine | H5 / three.js / Cocos / Unity | Read the matching engine skill — the API is identical, the wrapper is not |
-| Ads | yes / no | `isAdService` in `save_game_settings`; only `true` + real SDK integration earns, and only `true` adds `SAVE_SDK` to the gate |
 | Gates | PASS / FAIL | Non-zero exit means stop; explain every FAIL before continuing |
 | `check_game_name` | `available` / `DUPLICATE` | Duplicate: stop, upload nothing, get another name — a duplicate is only rejected later at `create_game` |
 | Already in review (`versionStatus = 0`) | withdrawable / not | Withdrawable: withdraw first (no MCP withdraw tool yet — console, then poll until `versionStatus` leaves `0`); not withdrawable: wait for approval or rejection, never submit twice |
@@ -234,10 +256,17 @@ Stage references: integration → [docs/main-flow.md](docs/main-flow.md) · gate
 
 ### Notes that keep the flow honest
 
+- **Confirm with the user whether the game serves ads before coding and before publishing — never
+  guess.** "No ads" still requires the mandatory SDK integration and `init` → `loadingStart` →
+  `loadingEnd`; it only means no ad calls and `isAdService` does not need to be enabled.
+- **Boot the SDK page-first**: `jogos-boot.js` in `<head>` starts the SDK download immediately and runs
+  `init` + `loadingStart` on `DOMContentLoaded`, in parallel with engine/assets. Never download or
+  initialize the SDK from game/engine code after the engine has booted — that makes loading serial.
 - `whoami` / `get_user_info` first when you are not sure which developer account the token belongs to.
 - `check_game_name` runs **before** any cover, video or package upload, and `create_game` re-validates
   the name once more.
-- Confirm `isAiGame` (create) and `isAdService` (settings) with the user; never copy them from the example.
+- Confirm `isAiGame` (create) and the ads decision (which drives `isAdService` in settings) with the
+  user; never copy them from the example.
 - Resubmitting a new version: read `get_publish_status` first. A version in review
   (`versionStatus = 0`, `pendingReview: true`) must never be submitted again — withdraw it in the console
   when it is still withdrawable, otherwise wait for approval or rejection.
@@ -275,7 +304,7 @@ then reports facts (never retries or fakes a call):
 |---|---|---|
 | 1.1–1.2 | `init()` called and resolved | SDK missing, blocked, or init never settles |
 | 1.3 | no save access before init resolved | business code touches localStorage / IndexedDB too early |
-| 2.1 | `loadingStart` after init, `loadingEnd` after that | wrong order; missing `loadingEnd` is only a warning (reports are optional) |
+| 2.1 | `loadingStart` after init, `loadingEnd` after that | wrong order or missing either call (both mandatory) |
 | 3.1 / 3.3 | blur → `game.pause()`, focus → `game.continuePlay()` | focus handling is missing |
 | 3.2 / 3.4 | the game really stops and resumes | `pause()` was called but the game keeps running |
 | 3.5 | visibilitychange pause/resume | neither window blur nor tab switch pauses the game |
@@ -324,20 +353,27 @@ get_guidelines → list_catalog → check_game_name → upload_cover → create_
               → upload_game_package → get_publish_status (qa) → publish_game
 ```
 
-Five things to know before you start:
+Six things to know before you start:
 
+- **confirm ads with the user first (never guess)**: ask before changing code and before
+  `save_game_settings` whether the game serves ads; SDK integration and lifecycle are mandatory either
+  way. `isAdService` is linked to that initial ads confirmation — ads confirmed ⇒ must be enabled (`true`);
+  ads declined ⇒ it does not need to be enabled
 - **check the game name first**: `check_game_name` must return `available: true` before any cover,
   video or package is uploaded — a duplicate is only rejected later, at `create_game`
 - uploads are **two-step tickets**: the tools return a one-time URL and the bytes are POSTed there,
   never passed as tool arguments
 - `publish_game` submits for review only; it never publishes directly
-- submission is gated by the console self-test (`qa.checks`): `SAVE_OPTION`, plus the demo pair for
-  buy-out; missing items come back as `GAME_VERSION_QA_ERROR`
+- submission is gated by the console self-test (`qa.checks`): `SAVE_OPTION`, `SAVE_SDK` when ads are
+  enabled, plus the demo pair for buy-out; missing items come back as `GAME_VERSION_QA_ERROR`
 - `isAiGame` on `create_game` is developer-set (`1` = AI game): purely a game type marker for
   platform categorization, no other behavior attached
 
-Ads: a game can be published without the Jogos SDK, but then it earns nothing. To monetize, integrate
-the SDK **and** pass `"isAdService": true` to `save_game_settings` — only then do the in-game ad APIs work.
+Ads: **every game must integrate the Jogos SDK**, but a game that serves no ads earns nothing. To
+monetize, the user must confirm they want ads; then integrate the SDK + ad calls **and** pass
+`"isAdService": true` to `save_game_settings` — only then do the in-game ad APIs work. If the user says
+no ads, keep the mandatory SDK integration, make no ad calls and leave `isAdService` off (do not enable
+it).
 
 Setup, verified response shapes, status codes, the OAuth discovery pitfall and the open questions for
 the platform: [docs/publish-mcp.md](docs/publish-mcp.md).
@@ -347,9 +383,12 @@ Agent-facing procedure: [.agents/skills/jogos-publish/SKILL.md](.agents/skills/j
 
 ## Platform requirements (summary)
 
+- **Every game must integrate the Jogos SDK** — ads are optional but must be confirmed by the user
+  (never guessed): `isAdService` is enabled only when ads were confirmed, never assumed
 - Ads may only be requested through the Jogos SDK; **any third-party ad SDK is forbidden**
 - Interstitial only on level transitions/player death/map loading; never on button clicks or during combat
-- Every game must call `init`; `loadingStart` / `loadingEnd` are recommended but not mandatory
+- Every game must call `init` and complete `loadingStart` → `loadingEnd`; a free game without ads still
+  integrates the SDK and lifecycle, it just serves no ads
 - First bundle: PC ≤ 50MB, mobile ≤ 25MB; total: PC ≤ 500MB, mobile ≤ 250MB
 - Must support Chrome / Edge and touch on mobile; desktop defaults to landscape
 - English support is required (top-3 rejection reason)

@@ -1,22 +1,50 @@
 /**
- * Loads the SDK script
+ * Loads (or reuses) the SDK script.
+ *
+ * When jogos-boot.js is included in index.html (the recommended page-first boot), it starts the
+ * download in <head>, calls init + loadingStart on DOMContentLoaded and caches the loader promise
+ * on window.JOGOS_SDK_LOADER. This loader only consumes that promise, so the SDK downloads in
+ * parallel with the Cocos engine instead of after it boots. Without the page boot script it falls
+ * back to appending the script here (late, but compatible).
  */
-const load = (window as any).JOGOS_SDK
-  ? Promise.resolve((window as any).JOGOS_SDK)
-  : new Promise((resolve, reject) => {
-      let script = document.createElement('script');
-      var match = location.host.match(/\.jogos\w*\.com$/);
+const win = window as any;
 
-      script.src = match
-        ? `${location.protocol}//www${match[0]}/sdk/jogos-sdk-v1.js`
-        : 'https://sdk.jogosfans.com/jogos-sdk-v1.js';
-      script.async = true;
+function loadJogosSdk(): Promise<any> {
+  if (win.JOGOS_SDK) {
+    return Promise.resolve(win.JOGOS_SDK);
+  }
+  if (win.JOGOS_SDK_LOADER) {
+    return win.JOGOS_SDK_LOADER;
+  }
 
-      script.onload = () => resolve(void 0);
-      script.onerror = () => reject('Failed to load jogos-sdk-v1.js. Please check your internet connection.');
+  const loader: Promise<any> = new Promise<any>((resolve, reject) => {
+    const script = document.createElement('script');
+    const match = location.host.match(/\.jogos\w*\.com$/);
 
-      document.head.appendChild(script);
-    }).then(() => (window as any).JOGOS_SDK);
+    script.src = match
+      ? `${location.protocol}//www${match[0]}/sdk/jogos-sdk-v1.js`
+      : 'https://sdk.jogosfans.com/jogos-sdk-v1.js';
+    script.async = true;
+
+    script.onload = () => {
+      if (win.JOGOS_SDK) resolve(win.JOGOS_SDK);
+      else reject(new Error('jogos-sdk-v1.js loaded but window.JOGOS_SDK is missing'));
+    };
+    script.onerror = () => reject(new Error('Failed to load jogos-sdk-v1.js. Please check your internet connection.'));
+
+    document.head.appendChild(script);
+  }).catch((err) => {
+    if (win.JOGOS_SDK_LOADER === loader) {
+      win.JOGOS_SDK_LOADER = null;
+    }
+    throw err;
+  });
+
+  win.JOGOS_SDK_LOADER = loader;
+  return loader;
+}
+
+const load: Promise<any> = loadJogosSdk();
 
 /**
  * Game item
@@ -305,11 +333,24 @@ export default {
   /**
    * Initializes JOGOS_SDK (required and must be the first call; other methods are available only after it succeeds)
    *
+   * When jogos-boot.js runs on the page, init() was already started on DOMContentLoaded and its promise
+   * is cached on window.JOGOS_SDK_INIT_PROMISE; this method reuses it so init only runs once.
+   *
    * @param engine Game engine
    * @param args Custom argument collection
    */
   init(engine?: string, ...args: any[]): Promise<SystemInfo> {
-    return load.then((sdk) => sdk.init(engine, ...args));
+    if (win.JOGOS_SDK_INIT_PROMISE) {
+      return win.JOGOS_SDK_INIT_PROMISE;
+    }
+    const promise: Promise<SystemInfo> = load.then((sdk) => sdk.init(engine, ...args));
+    win.JOGOS_SDK_INIT_PROMISE = promise;
+    promise.catch(() => {
+      if (win.JOGOS_SDK_INIT_PROMISE === promise) {
+        win.JOGOS_SDK_INIT_PROMISE = null;
+      }
+    });
+    return promise;
   },
 
   /**

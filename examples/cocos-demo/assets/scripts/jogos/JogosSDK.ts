@@ -186,11 +186,22 @@ export class _JogosSDK {
     return this.sdk!.user.getPublicKey();
   }
 
-    /**
+  /**
    * @en Start loading the game. You must call this function when you start loading the game.
+   * When the page boot script (jogos-boot.js) already reported loadingStart on DOMContentLoaded,
+   * this reuses that call instead of sending a duplicate one.
    */
   public async loadingStart(): Promise<void> {
     await this.init();
+    const win = window as any;
+    if (win.JOGOS_SDK_LOADING_START_PROMISE) {
+      await win.JOGOS_SDK_LOADING_START_PROMISE;
+      return;
+    }
+    if (win.JOGOS_SDK_LOADING_STARTED) {
+      return;
+    }
+    win.JOGOS_SDK_LOADING_STARTED = true;
     return this.sdk!.game.loadingStart();
   }
 

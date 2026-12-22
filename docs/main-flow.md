@@ -5,11 +5,17 @@
 > This guide only covers **the four things 95% of integrators actually use**: ads (rewarded/interstitial),
 > banner, ranking and cloud save. IAP has its own dedupe section; everything else is secondary and listed at the end.
 
+> **SDK integration is mandatory for every game published on the platform — serving ads is optional.**
+> Every game must load the SDK and complete `init` → `loadingStart` → `loadingEnd`, including a free
+> game that serves no ads. Before changing code, confirm with the user whether the game will serve
+> ads; never guess. If no, skip the ad calls below and do not enable `isAdService` in
+> `save_game_settings` — do not skip the SDK or lifecycle.
+
 ## 0. Overview
 
 | Capability | Required | Engine differences | Section |
 |---|---|---|---|
-| `init` | ✅ hard requirement | None | Read [quickstart](quickstart.md) first |
+| `init` | ✅ mandatory for every game | None | Read [quickstart](quickstart.md) first |
 | Rewarded / interstitial | Required for monetization | None (Cocos/Unity wrappers handle pause and mute) | [1](#1-ads-rewarded--interstitial) |
 | Banner | Only if you show banners | **Unity / Cocos use their own component, not the H5 API** | [2](#2-banner-per-engine) |
 | Ranking | Only if you have a leaderboard | None | [3](#3-ranking) |
@@ -17,17 +23,28 @@
 | IAP | Only if you sell items | None, but dedupe is required | [5](#5-iap-dedupe) |
 | User/friends/items/achievements/CDK | On demand | None | [6](#6-secondary-capabilities) |
 
-`loadingStart` / `loadingEnd` are recommended reports, not mandatory; if used, follow
+`init`, `loadingStart` and `loadingEnd` are all mandatory for every game; follow
 `init → loadingStart → playable scene → loadingEnd`.
 
-**Unity exception:** the SDK download, `init` and `loadingStart` all belong in `index.html`, before the
-Unity loader downloads the wasm/data bundle. Insert `<script src="jogos-boot.js"></script>` as the first
-script of the integrator's own template `<head>`; `examples/unity-demo/Assets/WebGLTemplates/Jogos/` is
-only a reference example. C# does not run until the engine has booted, so a download or `loadingStart`
-started from `StartLoad.Start()` is late by design and adds a serial wait after the engine is up; the C#
-`JogosSDK.Init` must only consume the page-side promise. Report `loadingEnd` from C# once the game is
-playable (`Start` of the first playable scene or an equivalent game-ready point), and always pass an
-error callback so a failed init continues without ads instead of hanging the loading screen.
+**Page-first boot (all engines):** start the SDK from `index.html` instead of from game code. Put
+`<script src="jogos-boot.js"></script>` as the first script in `<head>`, before stylesheets and before
+the engine/game scripts. It starts the `jogos-sdk-v1.js` download in the same tick (parallel with the
+engine bundle and assets), then calls `init()` + `game.loadingStart()` on `DOMContentLoaded`. The game
+loads assets in parallel and only consumes the page-side promise; report `loadingEnd` once the game is
+playable. This avoids a serial funnel where the player waits for the engine first and for the SDK
+afterwards.
+
+- H5 / three.js: `shared/jogos-boot.js` + `shared/jogos-bridge.js` (`JogosBridge.boot()` reuses the
+  page boot).
+- Cocos: copy `shared/jogos-boot.js` and a custom `index.html` into `build-templates/web-mobile/`
+  (reference in `examples/cocos-demo/build-templates/web-mobile/`); the TypeScript wrapper reuses the
+  page-side promises.
+- Unity: insert `<script src="jogos-boot.js"></script>` as the first script of the integrator's own
+  template `<head>`; `examples/unity-demo/Assets/WebGLTemplates/Jogos/` is only a reference example.
+  C# does not run until wasm/data is downloaded, compiled and the first scene is booted, so a download
+  or `loadingStart` started from `StartLoad.Start()` is late by design. The C# `JogosSDK.Init` only
+  consumes the page-side promise; report `loadingEnd` from C# once the game is playable and always pass
+  an error callback so a failed init continues without ads instead of hanging the loading screen.
 
 ***
 

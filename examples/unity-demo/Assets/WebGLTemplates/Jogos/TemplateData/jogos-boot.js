@@ -10,8 +10,8 @@
  * This script runs before the Unity loader and moves everything it can to the page:
  *   1. decides whether Jogos is enabled (window switch / URL switch / host);
  *   2. starts the jogos-sdk-v1.js download in the same tick, in parallel with wasm/data;
- *   3. calls init('Unity') as soon as the script is available (init is a postMessage handshake,
- *      it does not wait for the game), then game.loadingStart();
+ *   3. waits for DOMContentLoaded and then calls init('Unity') (init is a postMessage handshake,
+ *      it does not wait for the game), immediately followed by game.loadingStart();
  *   4. never blocks the game: every failure resolves into a warning and the C# side gets
  *      JSLibCallback_InitError, so the game still starts without ads.
  *
@@ -227,8 +227,13 @@
     });
   }
 
-  function whenBodyReady() {
-    if (document.body) {
+  /**
+   * init() is triggered on DOMContentLoaded: the page is parsed (the SDK gets a document body for
+   * its overlay nodes) and the SDK download has already been running since the <head> script.
+   * The engine (wasm/data) keeps loading in parallel.
+   */
+  function whenDocumentReady() {
+    if (document.readyState !== 'loading') {
       return Promise.resolve();
     }
     return new Promise(function (resolve) {
@@ -248,8 +253,9 @@
   var initPromise = withTimeout(
     loadSdk()
       .then(function (sdk) {
-        // The SDK needs a document body for its overlay nodes; keep the resolved sdk in the chain.
-        return whenBodyReady().then(function () {
+        // Wait for DOMContentLoaded so init() starts as soon as the page is ready, in parallel
+        // with Unity's wasm/data download; keep the resolved sdk in the chain.
+        return whenDocumentReady().then(function () {
           boot.initStartedAt = now();
           return sdk.init('Unity');
         });

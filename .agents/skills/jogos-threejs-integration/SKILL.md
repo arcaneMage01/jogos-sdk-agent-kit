@@ -5,6 +5,12 @@ description: Integrate the Jogos SDK into games with a custom WebGL loop such as
 
 # three.js / WebGL engine integration
 
+> **SDK integration and the lifecycle are mandatory for every published game — only ad serving is
+> optional.** Before changing code, confirm with the user whether the game serves ads (never guess).
+> `isAdService` is linked to that initial ads confirmation: ads confirmed ⇒ MUST be enabled (`true`); ads
+> declined ⇒ does not need to be enabled, but still load the SDK and run `init` → `loadingStart` →
+> `loadingEnd`.
+
 The protocol is identical to H5 (see `jogos-sdk-core`); the only differences are the **render loop and pause**.
 Use `shared/jogos-bridge.js` directly and do not rewrite the lifecycle.
 
@@ -32,24 +38,34 @@ On resume the delta accumulates to several seconds, teleporting characters or dr
 If you use `THREE.AnimationMixer`: call `mixer.update(0)` while paused (or skip update), and on resume
 discard one frame by calling `clock.getDelta()` before continuing.
 
-## Startup order
+## Startup order (page-first, parallel with scene assets)
+
+```html
+<!-- index.html <head>, before stylesheets and the module script -->
+<script src="shared/jogos-boot.js"></script>
+```
 
 ```js
 async function main() {
-  const info = await JogosBridge.boot({ debug: true, savePrefix: 'mygame3d.' });
+  // Page boot already started the SDK download in <head> and runs init + loadingStart on
+  // DOMContentLoaded; this only reuses its promise so assets load in parallel.
+  const bootPromise = JogosBridge.boot({ debug: true, savePrefix: 'mygame3d.' });
+
+  await preloadAssets();              // GLTF / textures / audio, parallel with the SDK boot
+  const info = await bootPromise;
   if (!info) return;
 
-  await preloadAssets();              // GLTF / textures / audio
   renderer.render(scene, camera);     // first frame
-  await JogosBridge.loadingEnd();     // optional: after the first frame, before interaction
+  await JogosBridge.loadingEnd();     // required: after the first frame, before interaction
 
   startRound();
   animate();
 }
 ```
 
-`loadingEnd` is an optional report (no longer mandatory). If you use it, call it after
-`await preloadAssets()`, never at renderer creation time.
+`loadingStart` and `loadingEnd` are mandatory. Call `loadingEnd` after `await preloadAssets()`,
+never at renderer creation time. Do not download or `init` the SDK from `main.js` after the engine
+has started — that turns the loading funnel into a serial wait.
 
 ## Input vs ads
 
@@ -128,6 +144,8 @@ python tools/jogos_test.py examples/threejs-demo --root .   # automated runtime 
 ```
 
 - [ ] `init` resolves and no localStorage access happens before it
+- [ ] `jogos-sdk-v1.js` is requested from `<head>` and `init` + `loadingStart` run on
+      `DOMContentLoaded` (parallel with the three.js bundle / assets)
 - [ ] `loadingEnd` fires after the first frame; the overlay is removed exactly once
 - [ ] Switching to the background freezes the scene (including shader/time-driven animation) and resuming has no time jump
 - [ ] Clicks during ads do not collect coins
