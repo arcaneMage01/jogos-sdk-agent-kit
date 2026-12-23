@@ -342,6 +342,12 @@ Manual checklist: [docs/acceptance.md](docs/acceptance.md). Historical pitfalls:
 Passing both gates proves the build **runs**; it does not put the game on the store. The platform
 exposes an MCP server for that half of the job:
 
+> **The MCP server is the publishing channel only — it does not teach or perform SDK integration.**
+> Before connecting, uploading or calling any publish tool, complete the integration flow in this
+> repository: start at [`AGENTS.md`](AGENTS.md) (agent routing) or use this README as the developer
+> overview, and follow the flow it routes you to. Never infer SDK integration rules from MCP tool
+> descriptions.
+
 ```
 https://www.jogos.com/api/mcp           # production
 ```
@@ -375,8 +381,8 @@ monetize, the user must confirm they want ads; then integrate the SDK + ad calls
 no ads, keep the mandatory SDK integration, make no ad calls and leave `isAdService` off (do not enable
 it).
 
-Setup, verified response shapes, status codes, the OAuth discovery pitfall and the open questions for
-the platform: [docs/publish-mcp.md](docs/publish-mcp.md).
+Setup, verified response shapes, status codes and the open questions for the platform:
+[docs/publish-mcp.md](docs/publish-mcp.md).
 Agent-facing procedure: [.agents/skills/jogos-publish/SKILL.md](.agents/skills/jogos-publish/SKILL.md).
 
 ---

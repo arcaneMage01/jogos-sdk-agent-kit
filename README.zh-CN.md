@@ -332,6 +332,11 @@ python tools/jogos_test.py dist --headful --json report.json
 
 通过两道关卡只证明构建产物**能跑**，并不等于把游戏上架。平台为后一半工作提供了 MCP server：
 
+> **MCP server 只负责发布，不负责也不教授 SDK 接入。**
+> 在连接、上传或调用任何发布工具之前，必须先按本仓库完成接入：从 [`AGENTS.md`](AGENTS.md)
+> （agent 路由入口）开始，或把本 README 当开发者总览，并遵循其指引的接入流程。不要从
+> MCP 的工具描述里推断 SDK 接入规则。
+
 ```
 https://www.jogos.com/api/mcp           # production
 ```
@@ -360,7 +365,7 @@ get_guidelines → list_catalog → check_game_name → upload_cover → create_
 需要广告，接入 SDK + 广告调用，并在 `save_game_settings` 传 `"isAdService": true`，否则游戏内广告接口
 无法调用。用户不接广告时，保留必须的 SDK 接入、不调用广告接口，`isAdService` 无需开启。
 
-安装配置、已验证的响应结构、状态码、OAuth discovery 的坑，以及留给平台的待确认问题：
+安装配置、已验证的响应结构、状态码，以及留给平台的待确认问题：
 [docs/publish-mcp.md](docs/publish-mcp.md)。
 面向 agent 的流程：[.agents/skills/jogos-publish/SKILL.md](.agents/skills/jogos-publish/SKILL.md)。
 

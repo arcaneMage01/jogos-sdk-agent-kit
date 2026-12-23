@@ -51,23 +51,10 @@ blocks `publish_game`.
 { "mcpServers": { "jogos": { "url": "https://www.jogos.com/api/mcp" } } }
 ```
 
-If the client loops on `Unauthorized` without a login page, the cause is the root-level
-`.well-known` redirect (`docs/publish-mcp.md` §1) — switch client or inject a bearer token. If the
-tool list is empty right after authorizing, the MCP session is still starting: wait and retry.
-
-If the client never opens the login page at all (discovery silently gives up), the server's
-protected-resource metadata is returning `authorization_servers` as a string (a full `.well-known`
-URL) instead of an issuer array, and the root-level metadata serves `issuer: .../api`, which fails
-the client's issuer check. Pin the metadata URL as a workaround:
-
-```json
-{ "mcpServers": { "jogos": { "url": "https://www.jogos.com/api/mcp",
-  "oauth": { "authServerMetadataUrl": "https://www.jogos.com/api/.well-known/oauth-authorization-server" } } } }
-```
-
-`oauth.authServerMetadataUrl` is a client-private extension (verified in Trae CN); other clients may
-ignore or name it differently. Remove it once the server returns a spec-compliant
-`authorization_servers` issuer array.
+OAuth 2.1 (authorization code + PKCE S256) is discovered automatically: the protected-resource
+metadata returns `authorization_servers: ["https://www.jogos.com/api"]` and the issuer metadata
+matches. If the tool list is empty right after authorizing, the MCP session is still starting: wait
+and retry.
 
 ## 2. Check the name, then read the rules and the ID tables
 

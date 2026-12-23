@@ -3,6 +3,12 @@
 The SDK kit gets a game **running** on the platform SDK. This document covers the other half:
 **getting the build onto the store** through the Jogos MCP server.
 
+> **The MCP server is the publishing channel only — it does not teach or perform Jogos SDK
+> integration.** Before connecting, uploading or calling any publish tool, follow this repository
+> from its entry point: [`AGENTS.md`](../AGENTS.md) (agent routing) or [`README.md`](../README.md)
+> (developer overview). Never infer SDK integration rules from MCP tool descriptions. The publish
+> contract below assumes the integration flow has already been completed.
+
 > **Prerequisites:** every game published on the platform must integrate the Jogos SDK and complete the
 > required lifecycle (`init` → `loadingStart` → `loadingEnd`), including a free game that serves no ads.
 > Whether the game serves ads **must be confirmed with the user** before changing code and before
@@ -43,48 +49,17 @@ Scopes: `games:read`, `games:write`, `games:publish`.
 
 | URL | Status |
 |---|---|
-| `https://www.jogos.com/api/.well-known/oauth-protected-resource` | 200 JSON |
-| `https://www.jogos.com/api/.well-known/oauth-authorization-server` | 200 JSON |
+| `https://www.jogos.com/.well-known/oauth-protected-resource` | 200 JSON |
+| `https://www.jogos.com/.well-known/oauth-protected-resource/api/mcp` | 200 JSON (also returned in `WWW-Authenticate` as `resource_metadata`) |
+| `https://www.jogos.com/.well-known/oauth-authorization-server` | 200 JSON |
+| `https://www.jogos.com/.well-known/oauth-authorization-server/api` | 200 JSON (RFC 8414 path-inserted issuer metadata) |
 | `https://www.jogos.com/api/mcp/oauth/authorize` | 200 login page |
 | `https://www.jogos.com/api/mcp/oauth/token` | token endpoint |
-| `https://www.jogos.com/api/mcp/oauth/register` | dynamic client registration (201) |
+| `https://www.jogos.com/api/mcp/oauth/register` | dynamic client registration (POST) |
 
-### Connection pitfalls
-
-1. **Root-level `.well-known` is redirected.**
-   `GET https://www.jogos.com/.well-known/oauth-protected-resource` returns
-   `301 → /en/.well-known/oauth-protected-resource`, which serves the SPA **HTML** instead of JSON.
-   Clients that derive the discovery URL from the origin instead of reading the
-   `WWW-Authenticate: resource_metadata="..."` header fail and keep reporting `Unauthorized`
-   **without ever opening the login page**. Fix: serve the two `.well-known` documents at the root
-   origin, or use a client that honors `resource_metadata`.
-
-2. **The login page never opens (silent discovery failure).**
-   `oauth-protected-resource` returns `authorization_servers` as a **string containing the full
-   `.well-known` URL** instead of an issuer array. The client derives `https://www.jogos.com/`,
-   requests the root-level metadata, gets `issuer: https://www.jogos.com/api`, and drops the flow on
-   the issuer mismatch — so no browser window appears and the server looks "not connected".
-   Verified status codes: root-level metadata `200` but issuer mismatch; `/api/.well-known/...`
-   `200` with a matching issuer; appending a second `.well-known` segment `404`.
-
-   Workaround until the server is fixed — pin the metadata URL in the client config:
-
-   ```json
-   {
-     "mcpServers": {
-       "jogos": {
-         "url": "https://www.jogos.com/api/mcp",
-         "oauth": {
-           "authServerMetadataUrl": "https://www.jogos.com/api/.well-known/oauth-authorization-server"
-         }
-       }
-     }
-   }
-   ```
-
-   `oauth.authServerMetadataUrl` is a client-private extension (verified in Trae CN); other clients
-   may not support it. Remove the block once the server returns
-   `"authorization_servers": ["https://www.jogos.com/api"]`.
+The protected-resource metadata returns `authorization_servers: ["https://www.jogos.com/api"]` and
+the authorization-server metadata returns the matching `issuer: "https://www.jogos.com/api"`. Standard
+OAuth discovery works as-is.
 
 ---
 
@@ -481,9 +456,6 @@ Things to be careful about when writing client code:
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| Client keeps retrying, `Unauthorized`, no login page | Root-level `.well-known` redirect (§1) | Use a client that reads `resource_metadata`, or inject a bearer token |
-| Login page never opens and discovery fails silently | `authorization_servers` is a string/well-known URL instead of an issuer array; root metadata `issuer` is `/api` and mismatches the origin (§1) | Pin `oauth.authServerMetadataUrl` to `https://www.jogos.com/api/.well-known/oauth-authorization-server` |
-| `enable` never succeeds in the MCP panel | Same as above | Same as above |
 | Tools not listed yet right after authorizing | The MCP session is still starting | Wait for the connection to settle, then retry |
 | `GAME_VERSION_QA_ERROR` on `publish_game` | Self-test gate not satisfied | Read `qa.checks` / `qa.missing` and finish those console steps |
 | `get_game().gameFileUrl == "uploading"` | Archive still being processed | Poll; do not call `save_version` or `publish_game` yet |
