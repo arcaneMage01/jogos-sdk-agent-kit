@@ -359,7 +359,7 @@ get_guidelines → list_catalog → check_game_name → upload_cover → create_
               → upload_game_package → get_publish_status (qa) → publish_game
 ```
 
-Six things to know before you start:
+Seven things to know before you start:
 
 - **confirm ads with the user first (never guess)**: ask before changing code and before
   `save_game_settings` whether the game serves ads; SDK integration and lifecycle are mandatory either
@@ -374,6 +374,10 @@ Six things to know before you start:
   enabled, plus the demo pair for buy-out; missing items come back as `GAME_VERSION_QA_ERROR`
 - `isAiGame` on `create_game` is developer-set (`1` = AI game): purely a game type marker for
   platform categorization, no other behavior attached
+- **optional modules in `save_game_settings` stay off by default**: within `save_game_settings`, only
+  the ads decision needs user confirmation; enable the user-module option only when the game actually
+  uses the item shop, friend relationships or has its own game server — enabling it requires
+  integrating the [Jogos user system](https://docs.jogos.com/guide/sdk/user.html)
 
 Ads: **every game must integrate the Jogos SDK**, but a game that serves no ads earns nothing. To
 monetize, the user must confirm they want ads; then integrate the SDK + ad calls **and** pass

@@ -247,6 +247,11 @@ The tool returns `chunkSize` (4MB), `partUrl` and `completeUrl`. Upload **each s
   If the user confirmed ads, it MUST be enabled (`true`); if the user declined ads, it does not need to
   be enabled. The mandatory SDK integration and `init` → `loadingStart` → `loadingEnd` lifecycle still
   apply either way.
+- **Optional modules are off by default; only `isAdService` needs a user confirmation.** Do not ask
+  the user to confirm the other optional modules one by one. Enable the user-module option only when
+  the game actually uses the item shop, friend relationships or has its own game server; enabling it
+  requires integrating the [Jogos user system](https://docs.jogos.com/guide/sdk/user.html). Otherwise
+  leave it disabled.
 
 ### Ads and revenue
 

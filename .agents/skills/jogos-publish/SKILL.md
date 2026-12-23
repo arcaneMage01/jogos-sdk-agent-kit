@@ -32,6 +32,12 @@ initial ads confirmation: ads confirmed ⇒ it MUST be enabled (`true`); ads dec
 enabled. "No ads" only means no ad API calls, never skipping the SDK or `init` → `loadingStart` →
 `loadingEnd`.
 
+Other optional modules do not need to be confirmed with the user one by one — most games leave them
+disabled. Do not enable an optional module unless the game actually needs it: enable the
+user-module option only when the game uses the item shop, friend relationships, or has its own game
+server; when enabled, the game must integrate the
+[Jogos user system](https://docs.jogos.com/guide/sdk/user.html). Otherwise leave it disabled.
+
 - The build is a web build that already loads the Jogos SDK and passes the acceptance checks.
 - You have the build as a **`.zip`** (default 500MB limit).
 - You have covers: `jpg` / `jpeg` / `png`, ≤ 2MB each, **one landscape 1920×1080 plus one square
@@ -166,6 +172,11 @@ Tickets are one-time and short-lived: request a new one instead of retrying an e
   from the example or guess). Ads confirmed ⇒ it MUST be enabled (`true`); ads declined ⇒ it does not
   need to be enabled. SDK integration and lifecycle are mandatory either way; without ads the game is
   published as usual by MCP, makes no ad calls and earns nothing.
+- **Optional modules are off by default; only `isAdService` needs a user confirmation.** Do not ask
+  the user to confirm the other optional modules one by one. Enable the user-module option only when
+  the game actually uses the item shop, friend relationships or has its own game server; enabling it
+  requires integrating the [Jogos user system](https://docs.jogos.com/guide/sdk/user.html). Otherwise
+  leave it disabled.
 
 ## 6. Upload the build (chunked)
 
@@ -266,3 +277,7 @@ Do not poll in a tight loop; review is asynchronous.
 - **Do not submit while `gameFileUrl == "uploading"`.**
 - **Publishing is an external side effect.** Confirm the game and the target build with the user before
   `create_game`, every upload, `save_game_settings`, `save_version` and especially `publish_game`.
+- **Leave optional `save_game_settings` modules off by default; only `isAdService` is user-confirmed.**
+  Never enable a module by guessing: the user-module option applies only when the game actually uses
+  the item shop, friend relationships or a game-owned server, and enabling it requires integrating the
+  [Jogos user system](https://docs.jogos.com/guide/sdk/user.html).

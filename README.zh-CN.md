@@ -348,7 +348,7 @@ get_guidelines → list_catalog → check_game_name → upload_cover → create_
               → upload_game_package → get_publish_status (qa) → publish_game
 ```
 
-开始前需要知道六件事：
+开始前需要知道七件事：
 
 - **先向用户确认是否接入广告（禁止盲猜）**：改动代码前和 `save_game_settings` 前都要问；无论接不接
   广告，SDK 接入与生命周期都是必须的；`isAdService` 与初始广告确认联动（接广告必须开启 `true` /
@@ -360,6 +360,9 @@ get_guidelines → list_catalog → check_game_name → upload_cover → create_
 - 提审会被后台自测拦截（`qa.checks`）：`SAVE_OPTION`、接入广告时的 `SAVE_SDK`，买断制游戏还需
   demo 两项；缺失项会以 `GAME_VERSION_QA_ERROR` 返回
 - `create_game` 的 `isAiGame` 由开发者自行设置（`1` = AI 游戏）：纯粹是游戏类型标记，便于平台归类，无其他行为
+- **`save_game_settings` 的可选模块默认关闭**：在 `save_game_settings` 里只有广告决策需要向用户确认，
+  其余可选模块不需要逐项询问；用户模块选项仅当游戏确实使用道具商城、好友关系，或游戏有自己服务端时
+  才启用，启用后必须接入 [Jogos 用户系统](https://docs.jogos.com/guide/sdk/user.html)
 
 广告收益：**所有游戏都必须接入 Jogos SDK**，但不接广告就没有收益。要做广告变现，必须由用户确认
 需要广告，接入 SDK + 广告调用，并在 `save_game_settings` 传 `"isAdService": true`，否则游戏内广告接口
