@@ -23,15 +23,20 @@ project pipelines or framework-specific code.
 - **Adapting an existing project:**
   - The Jogos build must not run third-party ad SDKs or external promotion; only Jogos SDK ads are
     allowed. Multi-platform projects may keep other SDKs behind platform macros as long as they are
-    compiled out/disabled in the Jogos build.
-  - Keep the existing scene flow: integrate in the first startup scene, load the first playable scene
-    as usual, and call `LoadingEnd` once it is playable (or add `JogosGamePlayable`).
-  - Save with `PlayerPrefs` (the only auto-synced key, see §4) and gate existing save/ad calls behind
+    compiled out/disabled in the Jogos build. Align the game's ad flow to `JogosSDK.Ad.RequestAd`
+    (grant only on `onFinished`, never on `onError`).
+  - Keep the existing scene flow: Unity WebGL scene loading (BuildIndex or scene name) is unchanged;
+    integrate in the first startup scene, load the first playable scene as usual, and call
+    `LoadingEnd` once it is playable (or add `JogosGamePlayable`).
+  - Save with `PlayerPrefs` (the only auto-synced key, see §4); migrate existing file/custom IndexedDB
+    saves or configure them in the developer console, and gate existing save/ad calls behind
     `JogosSDK.IsInitialized`.
   - If the project has GM/debug panels or analytics that touch saves or SDK APIs, gate them behind
     `JogosSDK.IsInitialized` and keep debug/GM UI out of release builds.
-- Import `Assets/_JogosSDK` (the official `.unitypackage`, or copy it from
-  `examples/unity-demo/Assets/_JogosSDK`).
+  - For concrete patterns (ad button lock, no-fill recovery, `JogosBanner` anchoring) see
+    `examples/unity-demo/Assets/Demo/IAA/Scripts/CoinRushGame.cs`.
+- Copy `Assets/_JogosSDK` from `examples/unity-demo/Assets/_JogosSDK` into your project's `Assets/`
+  folder (the folder is the SDK source; no separate `.unitypackage` is required).
 - WebGL only. In the editor `JogosSDK.Init` calls back synchronously with an empty `SystemInfo`, so
   game code must tolerate that.
 - Scripts using the SDK need `using JogosGames.Engine.SDK;`.
@@ -56,11 +61,13 @@ first script of `<head>` (before any stylesheet and before the Unity loader):
   `DOMContentLoaded` calls `init('Unity')` and immediately `game.loadingStart()`. C# does not download
   the SDK again, but it still calls `JogosSDK.Init` in the first scene to consume
   `window.JOGOS_SDK_INIT_PROMISE` and initialize the C# singleton/modules/state (see below); that call
-  normally resolves in the first frame. Do not download or initialize the JS SDK from C# after the
-  engine has booted.
+  normally resolves in the first frame. It does not trigger a second JS SDK download or `init('Unity')`;
+  keep the SDK bootstrap in the page and never move it into C# after the engine has booted.
 - **Do not force the integrator to replace the existing template**; a custom template, preprocessor
   or post-build injection is equally valid. `examples/unity-demo/Assets/WebGLTemplates/Jogos/` is
   only a reference example.
+- If you reuse the demo's Player Settings, keep `webGLTemplate: PROJECT:Jogos`; `APPLICATION:`
+  resolves to Unity's built-in template directory and fails with `Invalid WebGL template path`.
 - A pending stylesheet blocks script execution, so the boot script must come before `style.css`.
 - Multi-platform switch: `window.JOGOS_ENABLED = false`, or `?jogos=0` / `?platform=<other>`.
 - Funnel timestamps for debugging: `window.JOGOS_BOOT` (`sdkUrl`, `startedAt`, `sdkLoadedAt`,
@@ -97,8 +104,9 @@ JogosSDK.Init(
   `JogosSDK_IsEnabled()` and sets `IsInitialized`. Without it, `IsInitialized` stays false and every
   other C# SDK API throws / becomes unusable. What is removed by page-first boot is only the second
   SDK download and JS `init()` — not the C# init call itself.
-- The two-argument overload is required in practice: a failed init (offline page, ad blocker, game
-  opened outside the platform) must be reported instead of hanging.
+- Prefer the two-argument overload so failures (offline page, ad blocker, opened outside the platform)
+  report a reason. The single-argument overload also invokes its callback on failure (without a
+  reason); check `JogosSDK.IsInitialized` before SDK-driven UI.
 - `loadingStart` (from the page boot script) and `loadingEnd` are mandatory. Call `loadingEnd` once
   when the player can start playing - in `Start`, after the first playable scene loads, or any
   equivalent game-ready point:

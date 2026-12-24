@@ -289,6 +289,54 @@ def main():
     report.add("WARN" if leftovers else "PASS", "Debug leftovers",
                ("Debug markers found: %s" % ", ".join(leftovers)) if leftovers else "")
 
+    # ---------------- 9. Unity WebGL glue (jslib helper survival + template path)
+    if is_unity:
+        jslib_paths = []
+        for root, dirs, names in os.walk(abs_target):
+            dirs[:] = [d for d in dirs if d.lower() not in SKIP_DIRS]
+            for name in names:
+                if name.endswith(".jslib"):
+                    jslib_paths.append(os.path.join(root, name))
+        for jslib_path in jslib_paths:
+            try:
+                with open(jslib_path, "r", encoding="utf-8", errors="ignore") as fh:
+                    js = fh.read()
+            except OSError:
+                continue
+            if "mergeInto(LibraryManager.library" not in js:
+                continue
+            rel_js = os.path.relpath(jslib_path, abs_target)
+            problems = []
+            if js.lstrip().startswith("(function"):
+                problems.append("wrapped in IIFE (Emscripten strips top-level helpers)")
+            if "__postset" not in js:
+                problems.append("missing __postset helper injection")
+            if re.search(r"\b_JogosSDK_(?:load|wait)\s*\(", js):
+                problems.append("bare cross-entry _JogosSDK_load/_JogosSDK_wait call (pruned unless in __deps)")
+            report.add("FAIL" if problems else "PASS", "Unity jslib glue (%s)" % rel_js,
+                       "; ".join(problems) if problems else "")
+            bool_conv = "'1' : '0'" in js or "1 : 0" in js
+            if not bool_conv:
+                report.add("WARN", "Unity jslib boolean callback",
+                           "sendToUnity does not convert booleans to '1'/'0'; "
+                           "JSLibCallback_HasAdblock(int) may throw MissingMethodException")
+
+    if is_unity_project:
+        ps_asset = os.path.join(abs_target, "ProjectSettings", "ProjectSettings.asset")
+        if os.path.isfile(ps_asset):
+            with open(ps_asset, "r", encoding="utf-8", errors="ignore") as fh:
+                ps_text = fh.read()
+            m_tpl = re.search(r"^\s*webGLTemplate:\s*(\S+)\s*$", ps_text, re.M)
+            tpl_val = m_tpl.group(1) if m_tpl else ""
+            if tpl_val == "APPLICATION:Jogos":
+                report.add("FAIL", "WebGL template setting",
+                           "webGLTemplate is APPLICATION:Jogos (engine built-in dir); must be PROJECT:Jogos")
+            elif tpl_val == "PROJECT:Jogos":
+                report.add("PASS", "WebGL template setting", tpl_val)
+            else:
+                report.add("WARN", "WebGL template setting",
+                           "webGLTemplate is %r (expected PROJECT:Jogos)" % tpl_val)
+
     # ---------------- Summary
     fails, warns = report.errors, report.warns
     print("\nsummary: %d checks, %d FAIL, %d WARN" % (len(report.items), len(fails), len(warns)))

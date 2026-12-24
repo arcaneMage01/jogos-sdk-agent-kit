@@ -1,16 +1,14 @@
-# Unity integration project (source baseline for JogosSDK.unitypackage)
+# Unity integration project (SDK source + playable IAA demo)
 
 This project has two purposes:
 
-1. **Import the official `JogosSDK.unitypackage`** as a readable, editable, re-exportable source baseline;
+1. Provide the **editable source of `Assets/_JogosSDK`** — copy that folder into a game project (no separate `.unitypackage` is required);
 2. Provide a **playable IAA demo** (`Assets/Demo/IAA`) covering rewarded/interstitial/banner/ranking/cloud save.
 
 - Unity version: **2021.3.35f1**
 - Included: `Assets/_JogosSDK/` (SDK v1.4.1, see `JogosSDK/version.txt`) + `Assets/JogosOptimizer/` (build optimization editor tools)
-- Original package: `D:\Downloads\JogosSDK.unitypackage` (external, not in the repo)
 
-Release flow stays the same: edit `Assets/_JogosSDK/` → export `.unitypackage` from the menu → import into the
-game project. **Do not ship this project as the game project itself.**
+Integrators copy `Assets/_JogosSDK/` into their game project's `Assets/` folder. **Do not ship this project as the game project itself.**
 
 ## Layout
 
@@ -57,7 +55,9 @@ The `WebGLTemplates/Jogos` folder is a **reference example**, not a required tem
 need to insert `<script src="jogos-boot.js"></script>` into their own `index.html` before the Unity
 loader runs; a custom template, a preprocessor, or a post-build step are all valid ways to do it.
 `TemplateData/jogos-boot.js` is the Unity variant (calls `init('Unity')`); do not use
-`shared/jogos-boot.js` (H5 / three.js / Cocos).
+`shared/jogos-boot.js` (H5 / three.js / Cocos). If you reuse this project's Player Settings, keep
+`webGLTemplate: PROJECT:Jogos`; `APPLICATION:` resolves to Unity's built-in template directory and
+fails with `Invalid WebGL template path`.
 
 `Game.unity` is a playable 30-second coin-collection mini-game:
 
@@ -77,13 +77,18 @@ The scene contains only Camera + EventSystem + `CoinRush`; all UI is created at 
 Initialization and globals:
 
 ```csharp
-JogosSDK.Init(() => { /* initialization finished */ });
-JogosSDK.Init(ready, error => { /* continue without ads instead of hanging */ });
+JogosSDK.Init(
+    () => { /* initialization finished */ },
+    error => { /* failure reason: continue without ads */ });
+JogosSDK.Init(() => { /* single-arg fallback: also invoked on failure, without a reason */ });
 JogosSDK.SystemInfo;          // platform info (an empty object in the editor)
 JogosSDK.IsInitialized;
 JogosSDK.InitFailed;          // true after a failed init; InitError holds the reason
 JogosSDK.IsRunInMobile;       // detected by InputCheck; JogosSDK.MouseOrTouch can override it
 ```
+
+Prefer the two-argument overload so failures report a reason; check `JogosSDK.IsInitialized` before
+SDK-driven UI.
 
 | Module | Common methods |
 |---|---|
@@ -105,13 +110,13 @@ JogosSDK.IsRunInMobile;       // detected by InputCheck; JogosSDK.MouseOrTouch c
    on resume it restores both and calls `Game.GameplayContinue()` / `Banner.RefreshBanners(true)`.
    **Do not pause again in your own scripts**, or you will fight the SDK over `timeScale`.
    The demo timer uses `Time.deltaTime`, so it freezes automatically during ads / focus loss.
-3. **Page-first init: the SDK download never starts in C#** (V1.4.1):
+3. **Page-first init: C# does not download or re-init the JS SDK** (V1.4.1):
    - `jogos-boot.js` runs as the first script in `index.html`, starts the `jogos-sdk-v1.js` request in
      the same tick (in parallel with the Unity `.wasm`/`.data` download), then on `DOMContentLoaded`
      calls `init('Unity')` and reports `loadingStart` — while the engine is still loading;
-   - `JogosSDK.Init` consumes `window.JOGOS_SDK_INIT_PROMISE` (no second download) and sets up the
-     C# singleton/modules, `SystemInfo`, `IsInitialized` and `IsEnabled`; it is still required even
-     with page-first boot — removing it leaves the C# SDK unusable;
+   - `JogosSDK.Init` consumes `window.JOGOS_SDK_INIT_PROMISE` (no second download or JS `init`) and sets
+     up the C# singleton/modules, `SystemInfo`, `IsInitialized` and `IsEnabled`; it is still required
+     even with page-first boot — removing it leaves the C# SDK unusable;
    - the reported loading time therefore covers wasm/data download, wasm compile and engine boot,
      instead of a second serial wait after the engine is up;
    - insert `<script src="jogos-boot.js"></script>` into your own `index.html` **before any
@@ -160,12 +165,11 @@ JogosSDK.IsRunInMobile;       // detected by InputCheck; JogosSDK.MouseOrTouch c
 5. **`Init` returns immediately on non-Editor, non-WebGL platforms** (no callback), so device/Standalone
    builds must not wait for it.
 
-## Editing and exporting
+## Editing and distributing
 
-1. Edit `Assets/_JogosSDK/` in Unity
-2. Keep incrementing `Assets/_JogosSDK/JogosSDK/version.txt` (currently `V1.4.1`)
-3. Export: right-click `Assets` → Export Package → select only `_JogosSDK` (`JogosOptimizer` as needed)
-4. Re-import the `.unitypackage` into the game project
+1. Edit `Assets/_JogosSDK/` in Unity.
+2. Keep incrementing `Assets/_JogosSDK/JogosSDK/version.txt` (currently `V1.4.1`).
+3. Integrators copy `Assets/_JogosSDK/` into their game project's `Assets/` folder.
 
 ## TODO (Unity phase)
 
@@ -173,4 +177,4 @@ JogosSDK.IsRunInMobile;       // detected by InputCheck; JogosSDK.MouseOrTouch c
       (`Assets/WebGLTemplates/Jogos/`); integrators may inject `jogos-boot.js` into any template instead
 - [ ] Loading page / performance HUD polish, `block-unity-net.js`
 - [ ] Produce a publishable minimal WebGL example (`examples/unity-webgl/`)
-- [ ] Write `.agents/skills/jogos-unity-integration/SKILL.md`
+- [x] Write `.agents/skills/jogos-unity-integration/SKILL.md`

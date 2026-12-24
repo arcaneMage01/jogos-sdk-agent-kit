@@ -60,7 +60,9 @@ structure **an agent can execute directly**:
     ├── serve.py                   # Local static server (no-store, Content-Encoding for .br/.gz WebGL builds)
     ├── verify_integration.py      # Static scan of build output (Unity: project source too) for integration points
     ├── jogos_observer.js          # Injected runtime observer (init / storage / pause hooks)
-    └── jogos_test.py              # Playwright runtime test for the three gate checks
+    ├── jogos_test.py              # Playwright runtime test for the three gate checks
+    ├── build_unity_jslib.py       # Rebuild Unity jslib into the Emscripten-safe __postset layout
+    └── test_unity_jslib.js        # Simulated Emscripten linking check for the Unity jslib
 ```
 
 ---
@@ -304,7 +306,7 @@ containers, save keys, mobile CSS and leftover debug code.
 ### 2. Runtime test (injected observer)
 
 ```bash
-pip install playwright && playwright install chromium    # once
+pip install playwright    # once; uses installed Chrome/Edge. No local browser: playwright install chromium
 python tools/jogos_test.py <your-build-dir>
 ```
 
@@ -321,6 +323,9 @@ then reports facts (never retries or fakes a call):
 | 3.1 / 3.3 | blur → `game.pause()`, focus → `game.continuePlay()` | focus handling is missing |
 | 3.2 / 3.4 | the game really stops and resumes | `pause()` was called but the game keeps running |
 | 3.5 | visibilitychange pause/resume | neither window blur nor tab switch pauses the game |
+
+`jogos_test.py` reports Unity's `/idbfs` and `UnityCache` IndexedDB as engine storage separately
+(`1.3a`/`1.3b` WARN/INFO, not a `1.3` FAIL), so they are not mistaken for business saves.
 
 ```bash
 python tools/jogos_test.py examples/h5-canvas --root .          # page loads ../../shared/*

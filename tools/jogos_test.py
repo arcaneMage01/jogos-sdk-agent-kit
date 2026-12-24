@@ -517,7 +517,7 @@ def main():
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
-        sys.exit("Playwright is required: pip install playwright && playwright install chromium")
+        sys.exit("Playwright is required: pip install playwright (uses installed Chrome/Edge; otherwise run: playwright install chromium)")
 
     url, srv = resolve_target(args.target, args.root)
     observer_src = open(OBSERVER_PATH, "r", encoding="utf-8").read()

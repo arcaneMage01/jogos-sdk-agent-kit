@@ -59,7 +59,9 @@
     ├── serve.py                   # Local static server (no-store, Content-Encoding for .br/.gz WebGL builds)
     ├── verify_integration.py      # Static scan of build output (Unity: project source too) for integration points
     ├── jogos_observer.js          # Injected runtime observer (init / storage / pause hooks)
-    └── jogos_test.py              # Playwright runtime test for the three gate checks
+    ├── jogos_test.py              # Playwright runtime test for the three gate checks
+    ├── build_unity_jslib.py       # Rebuild Unity jslib into the Emscripten-safe __postset layout
+    └── test_unity_jslib.js        # Simulated Emscripten linking check for the Unity jslib
 ```
 
 ---
@@ -291,7 +293,7 @@ python tools/verify_integration.py <your-build-dir>
 ### 2. 运行时测试（注入式观察器）
 
 ```bash
-pip install playwright && playwright install chromium    # once
+pip install playwright    # once；优先用本机 Chrome/Edge，没有则 playwright install chromium
 python tools/jogos_test.py <your-build-dir>
 ```
 
@@ -308,6 +310,8 @@ python tools/jogos_test.py <your-build-dir>
 | 3.1 / 3.3 | 失焦 → `game.pause()`，聚焦 → `game.continuePlay()` | 缺少焦点处理 |
 | 3.2 / 3.4 | 游戏真的停下来并能恢复 | 调用了 `pause()` 但游戏仍在运行 |
 | 3.5 | visibilitychange 暂停 / 恢复 | window blur 与标签切换都无法暂停游戏 |
+
+`jogos_test.py` 会把 Unity 的 `/idbfs` 与 `UnityCache` IndexedDB 作为引擎存储单独报告（`1.3a`/`1.3b` WARN/INFO，不算 `1.3` FAIL），避免误判为业务存档。
 
 ```bash
 python tools/jogos_test.py examples/h5-canvas --root .          # page loads ../../shared/*

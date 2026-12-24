@@ -63,7 +63,8 @@ await window.JOGOS_SDK.game.loadingEnd();      // required: first bundle + first
 ```
 
 Do not download or initialize the SDK from game code after the engine has booted: that makes the
-loading funnel serial (engine first, SDK afterwards).
+loading funnel serial (engine first, SDK afterwards). Unity's `JogosSDK.Init` is not that bootstrap —
+it only consumes the page-side promise and initializes the C# state.
 
 ### A3. Pause / resume
 
