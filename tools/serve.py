@@ -27,12 +27,18 @@ class NoStoreHandler(SimpleHTTPRequestHandler):
     }
 
     def end_headers(self):
+        # Unity WebGL Brotli/Gzip builds require Content-Encoding on compressed assets;
+        # without it the loader evaluates raw .js.br bytes as JavaScript and fails with SyntaxError.
+        path = self.path.split("?", 1)[0].lower()
+        if path.endswith(".br"):
+            self.send_header("Content-Encoding", "br")
+        elif path.endswith(".gz"):
+            self.send_header("Content-Encoding", "gzip")
         self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
         self.send_header("Pragma", "no-cache")
         self.send_header("Expires", "0")
         self.send_header("Access-Control-Allow-Origin", "*")
         super().end_headers()
-
     def log_message(self, fmt, *args):
         sys.stdout.write("  %s - %s\n" % (self.address_string(), fmt % args))
 

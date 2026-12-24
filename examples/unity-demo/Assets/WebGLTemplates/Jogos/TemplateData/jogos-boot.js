@@ -1,5 +1,6 @@
 /*!
  * Jogos page boot for Unity WebGL (page-first).
+ * This is the Unity variant (calls init('Unity')); H5 / three.js / Cocos use shared/jogos-boot.js.
  *
  * Why this file exists:
  *   Unity does not run any C# code until the engine has downloaded the wasm/data bundle,

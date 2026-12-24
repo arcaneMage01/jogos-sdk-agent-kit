@@ -75,7 +75,10 @@ namespace JogosGames.Engine.SDK
         /// <exception cref="Exception"></exception>
         public static void Init(Action callback)
         {
-            Init(callback, null);
+            // Never leave single-argument callers hanging when init fails: JSLibCallback_InitError
+            // clears _InitCallbacks without invoking them, so an error-aware fallback is required
+            // to let the game continue without ads (IsInitialized stays false).
+            Init(callback, callback == null ? null : _ => callback());
         }
 
         /// <summary>

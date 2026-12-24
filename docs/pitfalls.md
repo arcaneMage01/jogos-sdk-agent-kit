@@ -274,7 +274,7 @@ keep the trial/full version numbers consistent.
 
 **Symptom**: immediate rejection with no feedback.
 **Cause**: trying to add extra ad revenue.
-**Fix**: only Jogos SDK ads are allowed; remove all third-party ad SDKs and promotion links.
+**Fix**: in the Jogos build, disable/compile out every third-party ad SDK and promotion link; only Jogos SDK ads may run on the platform. Multi-platform projects can keep other SDKs behind platform macros.
 
 ***
 

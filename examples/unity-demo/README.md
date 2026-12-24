@@ -6,7 +6,7 @@ This project has two purposes:
 2. Provide a **playable IAA demo** (`Assets/Demo/IAA`) covering rewarded/interstitial/banner/ranking/cloud save.
 
 - Unity version: **2021.3.35f1**
-- Included: `Assets/_JogosSDK/` (SDK v1.4.0, see `JogosSDK/version.txt`) + `Assets/JogosOptimizer/` (build optimization editor tools)
+- Included: `Assets/_JogosSDK/` (SDK v1.4.1, see `JogosSDK/version.txt`) + `Assets/JogosOptimizer/` (build optimization editor tools)
 - Original package: `D:\Downloads\JogosSDK.unitypackage` (external, not in the repo)
 
 Release flow stays the same: edit `Assets/_JogosSDK/` → export `.unitypackage` from the menu → import into the
@@ -19,7 +19,9 @@ examples/unity-demo/
 ├── Assets/
 │   ├── WebGLTemplates/Jogos/                    # Reference example: page-first SDK preload + init
 │   │   ├── index.html                           # Unity default template + jogos-boot.js (first in head)
-│   │   └── TemplateData/jogos-boot.js           # SDK download, init, loadingStart, platform switch
+│   │   └── TemplateData/
+│   │       ├── jogos-boot.js                    # SDK download, init, loadingStart, platform switch
+│   │       └── page-shell.js                    # Required mobile/browser behavior fixes
 │   ├── Demo/IAA/                                # Playable IAA example (main demo, see DEMO.md)
 │   │   ├── Scenes/Loading.unity                 # StartLoad: init + load the gameplay scene
 │   │   ├── Scenes/Game.unity                    # Camera + CoinRush (UI built at runtime)
@@ -54,6 +56,8 @@ would add a second serial wait at the end of the loading funnel.
 The `WebGLTemplates/Jogos` folder is a **reference example**, not a required template. Integrators only
 need to insert `<script src="jogos-boot.js"></script>` into their own `index.html` before the Unity
 loader runs; a custom template, a preprocessor, or a post-build step are all valid ways to do it.
+`TemplateData/jogos-boot.js` is the Unity variant (calls `init('Unity')`); do not use
+`shared/jogos-boot.js` (H5 / three.js / Cocos).
 
 `Game.unity` is a playable 30-second coin-collection mini-game:
 
@@ -101,7 +105,7 @@ JogosSDK.IsRunInMobile;       // detected by InputCheck; JogosSDK.MouseOrTouch c
    on resume it restores both and calls `Game.GameplayContinue()` / `Banner.RefreshBanners(true)`.
    **Do not pause again in your own scripts**, or you will fight the SDK over `timeScale`.
    The demo timer uses `Time.deltaTime`, so it freezes automatically during ads / focus loss.
-3. **Page-first init: the SDK download never starts in C#** (V1.4.0):
+3. **Page-first init: the SDK download never starts in C#** (V1.4.1):
    - `jogos-boot.js` runs as the first script in `index.html`, starts the `jogos-sdk-v1.js` request in
      the same tick (in parallel with the Unity `.wasm`/`.data` download), then on `DOMContentLoaded`
      calls `init('Unity')` and reports `loadingStart` — while the engine is still loading;
@@ -159,7 +163,7 @@ JogosSDK.IsRunInMobile;       // detected by InputCheck; JogosSDK.MouseOrTouch c
 ## Editing and exporting
 
 1. Edit `Assets/_JogosSDK/` in Unity
-2. Keep incrementing `Assets/_JogosSDK/JogosSDK/version.txt` (currently `V1.3.1 #Add JogosGamePlayable ...`)
+2. Keep incrementing `Assets/_JogosSDK/JogosSDK/version.txt` (currently `V1.4.1`)
 3. Export: right-click `Assets` → Export Package → select only `_JogosSDK` (`JogosOptimizer` as needed)
 4. Re-import the `.unitypackage` into the game project
 

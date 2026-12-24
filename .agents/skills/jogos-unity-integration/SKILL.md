@@ -16,6 +16,18 @@ project pipelines or framework-specific code.
 
 ## 1. Import the SDK
 
+- **Baseline first:** build a clean WebGL player of the project and fix any existing
+  compile/link/template errors before integrating. Never debug the SDK on a project that cannot build.
+- **Adapting an existing project:**
+  - The Jogos build must not run third-party ad SDKs or external promotion; only Jogos SDK ads are
+    allowed. Multi-platform projects may keep other SDKs behind platform macros as long as they are
+    compiled out/disabled in the Jogos build.
+  - Keep the existing scene flow: integrate in the first startup scene, load the first playable scene
+    as usual, and call `LoadingEnd` once it is playable (or add `JogosGamePlayable`).
+  - Save with `PlayerPrefs` (the only auto-synced key, see §4) and gate existing save/ad calls behind
+    `JogosSDK.IsInitialized`.
+  - If the project has GM/debug panels or analytics that touch saves or SDK APIs, gate them behind
+    `JogosSDK.IsInitialized` and keep debug/GM UI out of release builds.
 - Import `Assets/_JogosSDK` (the official `.unitypackage`, or copy it from
   `examples/unity-demo/Assets/_JogosSDK`).
 - WebGL only. In the editor `JogosSDK.Init` calls back synchronously with an empty `SystemInfo`, so
@@ -36,7 +48,8 @@ first script of `<head>` (before any stylesheet and before the Unity loader):
 ```
 
 - Copy `jogos-boot.js` from
-  `examples/unity-demo/Assets/WebGLTemplates/Jogos/TemplateData/jogos-boot.js`.
+  `examples/unity-demo/Assets/WebGLTemplates/Jogos/TemplateData/jogos-boot.js`. This Unity variant
+  calls `init('Unity')`; do not use `shared/jogos-boot.js` (H5 / three.js / Cocos).
 - The script starts the SDK request in the same tick (parallel with `.wasm`/`.data`), then on
   `DOMContentLoaded` calls `init('Unity')` and immediately `game.loadingStart()`. C# does not download
   the SDK again, but it still calls `JogosSDK.Init` in the first scene to consume
@@ -146,7 +159,9 @@ JogosSDK.Game.OpenRankingDialog(rankName, success => { });
 
 ## 5. Verification
 
-- `python tools/verify_integration.py <build-dir>`: static integration scan.
+- `python tools/verify_integration.py <build-dir>`: static integration scan. For a Unity build
+  output it only verifies the page side; for a Unity project folder it also scans game C# (not the
+  SDK). Confirm `JogosSDK.Init`, `LoadingEnd`, `PlayerPrefs` and ad callbacks in the game code.
 - `python tools/jogos_test.py <build-dir>`: runtime checks for init, required loading order and pause/resume.
 - No `Uncaught` in the browser console; confirm the required `loadingStart` → `loadingEnd` order.
 - The Network panel must show `jogos-sdk-v1.js` requested **before** the Unity loader finishes (the

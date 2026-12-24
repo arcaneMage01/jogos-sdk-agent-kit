@@ -1,349 +1,18 @@
-(function () {
-  /**
-   * Whether the Jogos SDK should run on this page.
-   * The page boot script sets window.JOGOS_ENABLED before Unity boots; the
-   * query fallback keeps builds without that script working as before.
-   */
-  function isEnabled() {
-    if (typeof window.JOGOS_ENABLED === 'boolean') {
-      return window.JOGOS_ENABLED;
-    }
-
-    try {
-      var search = window.location.search || '';
-      if (/(?:^|[?&])jogos=1(?:&|$)/.test(search)) {
-        return true;
-      }
-      if (/(?:^|[?&])jogos=0(?:&|$)/.test(search)) {
-        return false;
-      }
-
-      var platform = /[?&]platform=([^&]*)/.exec(search);
-      if (platform) {
-        return decodeURIComponent(platform[1]).toLowerCase() === 'jogos';
-      }
-    } catch (e) {
-      // fall through
-    }
-
-    // No explicit switch and no page boot script: keep the legacy behavior.
-    return true;
-  }
-
-  /**
-   * Minimal no-op SDK used when Jogos is disabled. Keeping the same shape lets
-   * game code call the normal C# API without branching for every platform.
-   */
-  function disabledSdk() {
-    var ok = function () {
-      return Promise.resolve();
-    };
-
-    return {
-      init: function () {
-        return Promise.resolve({});
-      },
-      game: {
-        loadingStart: ok,
-        loadingEnd: ok,
-        pause: ok,
-        continuePlay: ok,
-        happytime: ok,
-        synchronizeToCloud: ok,
-        commitRankingData: ok,
-        openRankingDialog: ok,
-        commitAchievementsData: ok,
-        openAchievementsDialog: ok,
-        exchangePrizes: function () {
-          return Promise.resolve('');
-        },
-        share: ok,
-        isMyFriends: function (userIds) {
-          var map = {};
-          (userIds || []).forEach(function (id) {
-            map[id] = false;
-          });
-          return Promise.resolve(map);
-        },
-        sendFriendRequest: function () {
-          return Promise.resolve(false);
-        },
-        openChatDialog: function () {
-          return Promise.resolve(false);
-        },
-        openInviteDialog: ok
-      },
-      ad: {
-        requestAd: function (type, callbacks) {
-          if (callbacks && callbacks.onerror) {
-            callbacks.onerror('Jogos SDK is disabled on this platform');
-          }
-        },
-        getRewardAdCount: function () {
-          return Promise.resolve(0);
-        },
-        hasAdblock: function () {
-          return Promise.resolve(false);
-        }
-      },
-      banner: {
-        requestBanner: ok,
-        clearBanner: ok,
-        clearAllBanners: ok
-      },
-      user: {
-        getUser: function () {
-          return Promise.resolve({});
-        },
-        getUserToken: function () {
-          return Promise.resolve('');
-        },
-        getPublicKey: function () {
-          return Promise.resolve('');
-        }
-      },
-      payment: {
-        buyOut: function () {
-          return Promise.resolve('');
-        },
-        buyGoods: function () {
-          return Promise.resolve('');
-        },
-        getOrderDetail: function () {
-          return Promise.resolve({});
-        },
-        getOrderList: function () {
-          return Promise.resolve([]);
-        },
-        deliverGoods: ok,
-        subscribeOrderPaid: ok
-      },
-      gameItem: {
-        openBuyGameItemsDialog: function () {
-          return Promise.resolve([]);
-        },
-        getUserGameItems: function () {
-          return Promise.resolve([]);
-        },
-        addGameItem: function () {
-          return Promise.resolve([]);
-        },
-        subtractGameItem: function () {
-          return Promise.resolve([]);
-        },
-        subscribeGameItemChange: ok
-      }
-    };
-  }
-
-  /** SDK script used when the page is not served from a Jogos domain. */
-  var SDK_CDN = 'https://sdk.jogosfans.com/jogos-sdk-v1.js';
-  // A hanging request (no error event) and a handshake the embedded host never answers must both
-  // end in JSLibCallback_InitError instead of leaving C# waiting forever.
-  var SCRIPT_TIMEOUT_MS = 10000;
-  var INIT_TIMEOUT_MS = 12000;
-
-  /**
-   * Resolves the SDK script URL.
-   *
-   * location.host contains the port, which breaks a suffix match, so hostname is used.
-   * window.JOGOS_SDK_URL (usually set by the page boot script) always wins.
-   *
-   * @returns {string}
-   */
-  function sdkUrl() {
-    if (typeof window.JOGOS_SDK_URL === 'string' && window.JOGOS_SDK_URL) {
-      return window.JOGOS_SDK_URL;
-    }
-
-    var hostname = (window.location.hostname || '').toLowerCase();
-    var match = hostname.match(/(^|\.)jogos[a-z0-9]*\.com$/);
-
-    if (match) {
-      var root = match[0].charAt(0) === '.' ? match[0] : '.' + match[0];
-      return window.location.protocol + '//www' + root + '/sdk/jogos-sdk-v1.js';
-    }
-
-    return SDK_CDN;
-  }
-
-  /**
-   * Posts a callback into Unity.
-   *
-   * SendMessage is only available once the engine booted; a page-side init may resolve earlier,
-   * so a missing/closed runtime must not throw an unhandled error.
-   *
-   * @param {string} type Message type
-   * @param {*} payload Result object, string or number
-   */
-  function sendToUnity(type, payload) {
-    if (typeof SendMessage !== 'function') {
-      console.warn('[JogosSDK] Unity runtime is not ready, dropped callback "' + type + '"');
-      return;
-    }
-
-    try {
-      if (payload === undefined || payload === null) {
-        SendMessage('JogosSDKSingleton', type);
-      } else {
-        SendMessage(
-          'JogosSDKSingleton',
-          type,
-          typeof payload === 'object' ? JSON.stringify(payload) : '' + payload,
-        );
-      }
-    } catch (err) {
-      console.warn('[JogosSDK] SendMessage failed for "' + type + '":', err);
-    }
-  }
-
-  /**
-   * Downloads jogos-sdk-v1.js.
-   *
-   * The page boot script (jogos-boot.js) starts the download before Unity boots and stores the
-   * promise on window.JOGOS_SDK_LOADER, so this normally only reuses it. The script tag below is
-   * the fallback for pages that do not include the boot script (the request then starts here,
-   * after the engine boot - late, but the game still works).
-   *
-   * A rejected promise is never cached: a later retry must issue a new request.
-   *
-   * @returns {Promise<Object>}
-   */
-  function loadSdk() {
-    if (window.JOGOS_SDK) {
-      return Promise.resolve(window.JOGOS_SDK);
-    }
-
-    if (window.JOGOS_SDK_LOADER) {
-      return window.JOGOS_SDK_LOADER;
-    }
-
-    var primary = sdkUrl();
-    var urls = primary === SDK_CDN ? [primary] : [primary, SDK_CDN];
-
-    var loader = new Promise(function (resolve, reject) {
-      var index = 0;
-
-      function attempt() {
-        var url = urls[index++];
-        var script = document.createElement('script');
-        var settled = false;
-        var timer = setTimeout(function () {
-          if (settled) {
-            return;
-          }
-          settled = true;
-          next('jogos-sdk-v1.js timeout after ' + SCRIPT_TIMEOUT_MS + 'ms: ' + url);
-        }, SCRIPT_TIMEOUT_MS);
-
-        function next(reason) {
-          clearTimeout(timer);
-          if (index < urls.length) {
-            attempt();
-          } else {
-            reject(new Error(reason));
-          }
-        }
-
-        script.src = url;
-        script.async = true;
-        script.setAttribute('data-jogos-sdk', '');
-
-        script.onload = function () {
-          if (settled) {
-            return;
-          }
-          settled = true;
-          clearTimeout(timer);
-          if (window.JOGOS_SDK) {
-            resolve(window.JOGOS_SDK);
-          } else {
-            reject(new Error('"' + url + '" loaded but window.JOGOS_SDK is missing'));
-          }
-        };
-
-        script.onerror = function () {
-          if (settled) {
-            return;
-          }
-          settled = true;
-          next('Failed to load "jogos-sdk-v1.js". Please check your internet connection.');
-        };
-
-        document.head.appendChild(script);
-      }
-
-      attempt();
-    });
-
-    var cached = loader.catch(function (err) {
-      window.JOGOS_SDK_LOADER = null;
-      throw err;
-    });
-
-    window.JOGOS_SDK_LOADER = cached;
-    return cached;
-  }
-
-  /**
-   * The platform handshake only resolves: when the page is embedded but the host never answers
-   * `@sdk/init`, the promise stays pending forever. Cap it so JSLibCallback_InitError always fires.
-   *
-   * @param {Promise} promise Init promise
-   * @param {number} ms Timeout
-   * @param {string} message Error message
-   * @returns {Promise}
-   */
-  function withTimeout(promise, ms, message) {
-    return new Promise(function (resolve, reject) {
-      var timer = setTimeout(function () {
-        reject(new Error(message));
-      }, ms);
-
-      promise.then(
-        function (value) {
-          clearTimeout(timer);
-          resolve(value);
-        },
-        function (err) {
-          clearTimeout(timer);
-          reject(err);
-        },
-      );
-    });
-  }
-
-  /**
-   * Calls sdk.init for Unity.
-   *
-   * The current SDK ignores the extra arguments and hooks IndexedDB itself, so cloud save works
-   * without Emscripten helpers. Module / FS / IDBFS are only forwarded when a legacy SDK expects
-   * them and they are really in scope - referencing a missing FS/IDBFS would throw a
-   * ReferenceError and permanently block init.
-   *
-   * @param {Object} sdk window.JOGOS_SDK
-   * @returns {Promise<Object>} SystemInfo
-   */
-  function initSdkForUnity(sdk) {
-    if (typeof Module !== 'undefined' && typeof FS !== 'undefined' && typeof IDBFS !== 'undefined') {
-      return sdk.init('Unity', Module, FS, IDBFS);
-    }
-
-    return sdk.init('Unity');
-  }
-
-  mergeInto(LibraryManager.library, {
+// NOTE: Unity 2021 IL2CPP emits only mergeInto properties that match C# DllImport names
+// (_JogosSDK_*). All helpers therefore live in a lazy window.__jogosHelpers initializer
+// inlined into _JogosSDK_IsEnabled / _JogosSDK_Init; do not move them to file top level.
+mergeInto(LibraryManager.library, {
   /**
    * Loads the game script.
    *
    * @returns {Promise<Object>}
    */
   JogosSDK_load: function () {
-    if (!isEnabled()) {
-      return Promise.resolve(disabledSdk());
+    if (!window.__jogosHelpers.isEnabled()) {
+      return Promise.resolve(window.__jogosHelpers.disabledSdk());
     }
 
-    return loadSdk();
+    return window.__jogosHelpers.loadSdk();
   },
 
   /**
@@ -355,10 +24,10 @@
   JogosSDK_wait: function (type, promise) {
     promise
       .then(function (result) {
-        sendToUnity(type, result);
+        window.__jogosHelpers.sendToUnity(type, result);
       })
       .catch(function (err) {
-        sendToUnity(type + 'Error', '' + err);
+        window.__jogosHelpers.sendToUnity(type + 'Error', '' + err);
       });
   },
 
@@ -394,6 +63,264 @@
    * }
    */
   JogosSDK_Init: function () {
+    if (!window.__jogosHelpers) {
+      window.__jogosHelpers = (function () {
+        function isEnabled() {
+          if (typeof window.JOGOS_ENABLED === 'boolean') {
+            return window.JOGOS_ENABLED;
+          }
+          try {
+            var search = window.location.search || '';
+            if (/(?:^|[?&])jogos=1(?:&|$)/.test(search)) {
+              return true;
+            }
+            if (/(?:^|[?&])jogos=0(?:&|$)/.test(search)) {
+              return false;
+            }
+            var platform = /[?&]platform=([^&]*)/.exec(search);
+            if (platform) {
+              return decodeURIComponent(platform[1]).toLowerCase() === 'jogos';
+            }
+          } catch (e) {
+          }
+          return true;
+        }
+        function disabledSdk() {
+          var ok = function () {
+            return Promise.resolve();
+          };
+          return {
+            init: function () {
+              return Promise.resolve({});
+            },
+            game: {
+              loadingStart: ok,
+              loadingEnd: ok,
+              pause: ok,
+              continuePlay: ok,
+              happytime: ok,
+              synchronizeToCloud: ok,
+              commitRankingData: ok,
+              openRankingDialog: ok,
+              commitAchievementsData: ok,
+              openAchievementsDialog: ok,
+              exchangePrizes: function () {
+                return Promise.resolve('');
+              },
+              share: ok,
+              isMyFriends: function (userIds) {
+                var map = {};
+                (userIds || []).forEach(function (id) {
+                  map[id] = false;
+                });
+                return Promise.resolve(map);
+              },
+              sendFriendRequest: function () {
+                return Promise.resolve(false);
+              },
+              openChatDialog: function () {
+                return Promise.resolve(false);
+              },
+              openInviteDialog: ok
+            },
+            ad: {
+              requestAd: function (type, callbacks) {
+                if (callbacks && callbacks.onerror) {
+                  callbacks.onerror('Jogos SDK is disabled on this platform');
+                }
+              },
+              getRewardAdCount: function () {
+                return Promise.resolve(0);
+              },
+              hasAdblock: function () {
+                return Promise.resolve(false);
+              }
+            },
+            banner: {
+              requestBanner: ok,
+              clearBanner: ok,
+              clearAllBanners: ok
+            },
+            user: {
+              getUser: function () {
+                return Promise.resolve({});
+              },
+              getUserToken: function () {
+                return Promise.resolve('');
+              },
+              getPublicKey: function () {
+                return Promise.resolve('');
+              }
+            },
+            payment: {
+              buyOut: function () {
+                return Promise.resolve('');
+              },
+              buyGoods: function () {
+                return Promise.resolve('');
+              },
+              getOrderDetail: function () {
+                return Promise.resolve({});
+              },
+              getOrderList: function () {
+                return Promise.resolve([]);
+              },
+              deliverGoods: ok,
+              subscribeOrderPaid: ok
+            },
+            gameItem: {
+              openBuyGameItemsDialog: function () {
+                return Promise.resolve([]);
+              },
+              getUserGameItems: function () {
+                return Promise.resolve([]);
+              },
+              addGameItem: function () {
+                return Promise.resolve([]);
+              },
+              subtractGameItem: function () {
+                return Promise.resolve([]);
+              },
+              subscribeGameItemChange: ok
+            }
+          };
+        }
+        /** SDK script used when the page is not served from a Jogos domain. */
+        var SDK_CDN = 'https://sdk.jogosfans.com/jogos-sdk-v1.js';
+        var SCRIPT_TIMEOUT_MS = 10000;
+        var INIT_TIMEOUT_MS = 12000;
+        function sdkUrl() {
+          if (typeof window.JOGOS_SDK_URL === 'string' && window.JOGOS_SDK_URL) {
+            return window.JOGOS_SDK_URL;
+          }
+          var hostname = (window.location.hostname || '').toLowerCase();
+          var match = hostname.match(/(^|\.)jogos[a-z0-9]*\.com$/);
+          if (match) {
+            var root = match[0].charAt(0) === '.' ? match[0] : '.' + match[0];
+            return window.location.protocol + '//www' + root + '/sdk/jogos-sdk-v1.js';
+          }
+          return SDK_CDN;
+        }
+        function sendToUnity(type, payload) {
+          if (typeof SendMessage !== 'function') {
+            console.warn('[JogosSDK] Unity runtime is not ready, dropped callback "' + type + '"');
+            return;
+          }
+          try {
+            if (payload === undefined || payload === null) {
+              SendMessage('JogosSDKSingleton', type);
+            } else {
+              SendMessage(
+                'JogosSDKSingleton',
+                type,
+                typeof payload === 'object' ? JSON.stringify(payload) : '' + payload,
+              );
+            }
+          } catch (err) {
+            console.warn('[JogosSDK] SendMessage failed for "' + type + '":', err);
+          }
+        }
+        function loadSdk() {
+          if (window.JOGOS_SDK) {
+            return Promise.resolve(window.JOGOS_SDK);
+          }
+          if (window.JOGOS_SDK_LOADER) {
+            return window.JOGOS_SDK_LOADER;
+          }
+          var primary = sdkUrl();
+          var urls = primary === SDK_CDN ? [primary] : [primary, SDK_CDN];
+          var loader = new Promise(function (resolve, reject) {
+            var index = 0;
+            function attempt() {
+              var url = urls[index++];
+              var script = document.createElement('script');
+              var settled = false;
+              var timer = setTimeout(function () {
+                if (settled) {
+                  return;
+                }
+                settled = true;
+                next('jogos-sdk-v1.js timeout after ' + SCRIPT_TIMEOUT_MS + 'ms: ' + url);
+              }, SCRIPT_TIMEOUT_MS);
+              function next(reason) {
+                clearTimeout(timer);
+                if (index < urls.length) {
+                  attempt();
+                } else {
+                  reject(new Error(reason));
+                }
+              }
+              script.src = url;
+              script.async = true;
+              script.setAttribute('data-jogos-sdk', '');
+              script.onload = function () {
+                if (settled) {
+                  return;
+                }
+                settled = true;
+                clearTimeout(timer);
+                if (window.JOGOS_SDK) {
+                  resolve(window.JOGOS_SDK);
+                } else {
+                  reject(new Error('"' + url + '" loaded but window.JOGOS_SDK is missing'));
+                }
+              };
+              script.onerror = function () {
+                if (settled) {
+                  return;
+                }
+                settled = true;
+                next('Failed to load "jogos-sdk-v1.js". Please check your internet connection.');
+              };
+              document.head.appendChild(script);
+            }
+            attempt();
+          });
+          var cached = loader.catch(function (err) {
+            window.JOGOS_SDK_LOADER = null;
+            throw err;
+          });
+          window.JOGOS_SDK_LOADER = cached;
+          return cached;
+        }
+        function withTimeout(promise, ms, message) {
+          return new Promise(function (resolve, reject) {
+            var timer = setTimeout(function () {
+              reject(new Error(message));
+            }, ms);
+            promise.then(
+              function (value) {
+                clearTimeout(timer);
+                resolve(value);
+              },
+              function (err) {
+                clearTimeout(timer);
+                reject(err);
+              },
+            );
+          });
+        }
+        function initSdkForUnity(sdk) {
+          if (typeof Module !== 'undefined' && typeof FS !== 'undefined' && typeof IDBFS !== 'undefined') {
+            return sdk.init('Unity', Module, FS, IDBFS);
+          }
+          return sdk.init('Unity');
+        }
+        return {
+          isEnabled: isEnabled,
+          disabledSdk: disabledSdk,
+          sdkUrl: sdkUrl,
+          sendToUnity: sendToUnity,
+          loadSdk: loadSdk,
+          withTimeout: withTimeout,
+          initSdkForUnity: initSdkForUnity,
+          SDK_CDN: SDK_CDN,
+          SCRIPT_TIMEOUT_MS: SCRIPT_TIMEOUT_MS,
+          INIT_TIMEOUT_MS: INIT_TIMEOUT_MS,
+        };
+      })();
+    }
+
     // to avoid warnings about Unity stringify beeing obsolete
     if (typeof UTF8ToString !== 'undefined') {
       window.unityStringify = UTF8ToString;
@@ -401,7 +328,7 @@
       window.unityStringify = Pointer_stringify;
     }
 
-    if (!isEnabled()) {
+    if (!window.__jogosHelpers.isEnabled()) {
       // Keep the C# lifecycle alive on other platforms without touching the real SDK.
       window.JOGOS_SDK_INIT_PROMISE = Promise.resolve({});
       _JogosSDK_wait('JSLibCallback_Init', window.JOGOS_SDK_INIT_PROMISE);
@@ -414,7 +341,7 @@
     // rejected promise, and the rejection is reported to C# through JSLibCallback_InitError.
     if (!window.JOGOS_SDK_INIT_PROMISE || window.JOGOS_SDK_INIT_FAILED) {
       window.JOGOS_SDK_INIT_FAILED = false;
-      window.JOGOS_SDK_INIT_PROMISE = withTimeout(
+      window.JOGOS_SDK_INIT_PROMISE = window.__jogosHelpers.withTimeout(
         _JogosSDK_load()
           .then(initSdkForUnity)
           .then(function (info) {
@@ -423,8 +350,8 @@
             }
             return info;
           }),
-        INIT_TIMEOUT_MS,
-        'JOGOS_SDK.init timeout after ' + INIT_TIMEOUT_MS + 'ms',
+        window.__jogosHelpers.INIT_TIMEOUT_MS,
+        'JOGOS_SDK.init timeout after ' + window.__jogosHelpers.INIT_TIMEOUT_MS + 'ms',
       ).catch(function (err) {
         // Let a later Init call retry instead of replaying the cached failure.
         window.JOGOS_SDK_INIT_FAILED = true;
@@ -444,7 +371,265 @@
    * @returns {number} 1 when enabled, 0 when disabled
    */
   JogosSDK_IsEnabled: function () {
-    return isEnabled() ? 1 : 0;
+    if (!window.__jogosHelpers) {
+      window.__jogosHelpers = (function () {
+        function isEnabled() {
+          if (typeof window.JOGOS_ENABLED === 'boolean') {
+            return window.JOGOS_ENABLED;
+          }
+          try {
+            var search = window.location.search || '';
+            if (/(?:^|[?&])jogos=1(?:&|$)/.test(search)) {
+              return true;
+            }
+            if (/(?:^|[?&])jogos=0(?:&|$)/.test(search)) {
+              return false;
+            }
+            var platform = /[?&]platform=([^&]*)/.exec(search);
+            if (platform) {
+              return decodeURIComponent(platform[1]).toLowerCase() === 'jogos';
+            }
+          } catch (e) {
+          }
+          return true;
+        }
+        function disabledSdk() {
+          var ok = function () {
+            return Promise.resolve();
+          };
+          return {
+            init: function () {
+              return Promise.resolve({});
+            },
+            game: {
+              loadingStart: ok,
+              loadingEnd: ok,
+              pause: ok,
+              continuePlay: ok,
+              happytime: ok,
+              synchronizeToCloud: ok,
+              commitRankingData: ok,
+              openRankingDialog: ok,
+              commitAchievementsData: ok,
+              openAchievementsDialog: ok,
+              exchangePrizes: function () {
+                return Promise.resolve('');
+              },
+              share: ok,
+              isMyFriends: function (userIds) {
+                var map = {};
+                (userIds || []).forEach(function (id) {
+                  map[id] = false;
+                });
+                return Promise.resolve(map);
+              },
+              sendFriendRequest: function () {
+                return Promise.resolve(false);
+              },
+              openChatDialog: function () {
+                return Promise.resolve(false);
+              },
+              openInviteDialog: ok
+            },
+            ad: {
+              requestAd: function (type, callbacks) {
+                if (callbacks && callbacks.onerror) {
+                  callbacks.onerror('Jogos SDK is disabled on this platform');
+                }
+              },
+              getRewardAdCount: function () {
+                return Promise.resolve(0);
+              },
+              hasAdblock: function () {
+                return Promise.resolve(false);
+              }
+            },
+            banner: {
+              requestBanner: ok,
+              clearBanner: ok,
+              clearAllBanners: ok
+            },
+            user: {
+              getUser: function () {
+                return Promise.resolve({});
+              },
+              getUserToken: function () {
+                return Promise.resolve('');
+              },
+              getPublicKey: function () {
+                return Promise.resolve('');
+              }
+            },
+            payment: {
+              buyOut: function () {
+                return Promise.resolve('');
+              },
+              buyGoods: function () {
+                return Promise.resolve('');
+              },
+              getOrderDetail: function () {
+                return Promise.resolve({});
+              },
+              getOrderList: function () {
+                return Promise.resolve([]);
+              },
+              deliverGoods: ok,
+              subscribeOrderPaid: ok
+            },
+            gameItem: {
+              openBuyGameItemsDialog: function () {
+                return Promise.resolve([]);
+              },
+              getUserGameItems: function () {
+                return Promise.resolve([]);
+              },
+              addGameItem: function () {
+                return Promise.resolve([]);
+              },
+              subtractGameItem: function () {
+                return Promise.resolve([]);
+              },
+              subscribeGameItemChange: ok
+            }
+          };
+        }
+        /** SDK script used when the page is not served from a Jogos domain. */
+        var SDK_CDN = 'https://sdk.jogosfans.com/jogos-sdk-v1.js';
+        var SCRIPT_TIMEOUT_MS = 10000;
+        var INIT_TIMEOUT_MS = 12000;
+        function sdkUrl() {
+          if (typeof window.JOGOS_SDK_URL === 'string' && window.JOGOS_SDK_URL) {
+            return window.JOGOS_SDK_URL;
+          }
+          var hostname = (window.location.hostname || '').toLowerCase();
+          var match = hostname.match(/(^|\.)jogos[a-z0-9]*\.com$/);
+          if (match) {
+            var root = match[0].charAt(0) === '.' ? match[0] : '.' + match[0];
+            return window.location.protocol + '//www' + root + '/sdk/jogos-sdk-v1.js';
+          }
+          return SDK_CDN;
+        }
+        function sendToUnity(type, payload) {
+          if (typeof SendMessage !== 'function') {
+            console.warn('[JogosSDK] Unity runtime is not ready, dropped callback "' + type + '"');
+            return;
+          }
+          try {
+            if (payload === undefined || payload === null) {
+              SendMessage('JogosSDKSingleton', type);
+            } else {
+              SendMessage(
+                'JogosSDKSingleton',
+                type,
+                typeof payload === 'object' ? JSON.stringify(payload) : '' + payload,
+              );
+            }
+          } catch (err) {
+            console.warn('[JogosSDK] SendMessage failed for "' + type + '":', err);
+          }
+        }
+        function loadSdk() {
+          if (window.JOGOS_SDK) {
+            return Promise.resolve(window.JOGOS_SDK);
+          }
+          if (window.JOGOS_SDK_LOADER) {
+            return window.JOGOS_SDK_LOADER;
+          }
+          var primary = sdkUrl();
+          var urls = primary === SDK_CDN ? [primary] : [primary, SDK_CDN];
+          var loader = new Promise(function (resolve, reject) {
+            var index = 0;
+            function attempt() {
+              var url = urls[index++];
+              var script = document.createElement('script');
+              var settled = false;
+              var timer = setTimeout(function () {
+                if (settled) {
+                  return;
+                }
+                settled = true;
+                next('jogos-sdk-v1.js timeout after ' + SCRIPT_TIMEOUT_MS + 'ms: ' + url);
+              }, SCRIPT_TIMEOUT_MS);
+              function next(reason) {
+                clearTimeout(timer);
+                if (index < urls.length) {
+                  attempt();
+                } else {
+                  reject(new Error(reason));
+                }
+              }
+              script.src = url;
+              script.async = true;
+              script.setAttribute('data-jogos-sdk', '');
+              script.onload = function () {
+                if (settled) {
+                  return;
+                }
+                settled = true;
+                clearTimeout(timer);
+                if (window.JOGOS_SDK) {
+                  resolve(window.JOGOS_SDK);
+                } else {
+                  reject(new Error('"' + url + '" loaded but window.JOGOS_SDK is missing'));
+                }
+              };
+              script.onerror = function () {
+                if (settled) {
+                  return;
+                }
+                settled = true;
+                next('Failed to load "jogos-sdk-v1.js". Please check your internet connection.');
+              };
+              document.head.appendChild(script);
+            }
+            attempt();
+          });
+          var cached = loader.catch(function (err) {
+            window.JOGOS_SDK_LOADER = null;
+            throw err;
+          });
+          window.JOGOS_SDK_LOADER = cached;
+          return cached;
+        }
+        function withTimeout(promise, ms, message) {
+          return new Promise(function (resolve, reject) {
+            var timer = setTimeout(function () {
+              reject(new Error(message));
+            }, ms);
+            promise.then(
+              function (value) {
+                clearTimeout(timer);
+                resolve(value);
+              },
+              function (err) {
+                clearTimeout(timer);
+                reject(err);
+              },
+            );
+          });
+        }
+        function initSdkForUnity(sdk) {
+          if (typeof Module !== 'undefined' && typeof FS !== 'undefined' && typeof IDBFS !== 'undefined') {
+            return sdk.init('Unity', Module, FS, IDBFS);
+          }
+          return sdk.init('Unity');
+        }
+        return {
+          isEnabled: isEnabled,
+          disabledSdk: disabledSdk,
+          sdkUrl: sdkUrl,
+          sendToUnity: sendToUnity,
+          loadSdk: loadSdk,
+          withTimeout: withTimeout,
+          initSdkForUnity: initSdkForUnity,
+          SDK_CDN: SDK_CDN,
+          SCRIPT_TIMEOUT_MS: SCRIPT_TIMEOUT_MS,
+          INIT_TIMEOUT_MS: INIT_TIMEOUT_MS,
+        };
+      })();
+    }
+
+    return window.__jogosHelpers.isEnabled() ? 1 : 0;
   },
 
   /**
@@ -452,7 +637,7 @@
    * Must be called after JogosSDK_Init; it waits for init internally.
    */
   JogosSDK_LoadingStart: function () {
-    if (!isEnabled()) {
+    if (!window.__jogosHelpers.isEnabled()) {
       return;
     }
     if (!window.JOGOS_SDK_INIT_PROMISE) {
@@ -482,7 +667,7 @@
    * Call it once the game is playable; Start of the first playable scene is fine.
    */
   JogosSDK_LoadingEnd: function () {
-    if (!isEnabled()) {
+    if (!window.__jogosHelpers.isEnabled()) {
       return;
     }
     if (!window.JOGOS_SDK_INIT_PROMISE) {
@@ -1254,4 +1439,3 @@
     });
   },
   });
-})();

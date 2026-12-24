@@ -76,10 +76,16 @@ class _Handler(SimpleHTTPRequestHandler):
         pass
 
     def end_headers(self):
+        # Unity WebGL compressed builds need Content-Encoding; otherwise the browser evaluates
+        # raw .js.br bytes as JavaScript (SyntaxError) and the wasm download never starts.
+        path = self.path.split("?", 1)[0].lower()
+        if path.endswith(".br"):
+            self.send_header("Content-Encoding", "br")
+        elif path.endswith(".gz"):
+            self.send_header("Content-Encoding", "gzip")
         self.send_header("Cache-Control", "no-store, must-revalidate")
         self.send_header("Pragma", "no-cache")
         super().end_headers()
-
 
 def serve(root):
     handler = functools.partial(_Handler, directory=root)
@@ -227,8 +233,8 @@ def check_init(page, report, args):
     if idbfs:
         report.add(
             WARN,
-            "1.3b IDBFS mounted before init",
-            "Unity/Emscripten mounts /idbfs during engine boot. Confirm your own code did not read "
+            "1.3b engine storage before init",
+            "Unity/Emscripten mounts /idbfs and opens UnityCache during engine boot. Confirm your own code did not read "
             "PlayerPrefs or save keys before init resolved.",
         )
     return state

@@ -78,8 +78,8 @@
       api: api,
       key: name,
       beforeInit: !flags.initOk,
-      // Emscripten/Unity mount the whole IDBFS volume before the game calls init.
-      idbfs: api.indexOf('indexedDB') === 0 && !!name && /^\/?idbfs/i.test(name),
+      // Emscripten/Unity mount /idbfs and open UnityCache for asset caching before the game calls init.
+      idbfs: api.indexOf('indexedDB') === 0 && !!name && /^\/?(idbfs|UnityCache)/i.test(name),
       origin: callerOrigin()
     });
   }

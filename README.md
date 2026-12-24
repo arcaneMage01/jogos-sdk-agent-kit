@@ -53,8 +53,8 @@ structure **an agent can execute directly**:
 │   ├── publish-mcp.md             # Store publishing through the Jogos MCP server
 │   └── ChangeLogs/                # Dated change log, one file per day (YYYY-MM-DD.md)
 └── tools/
-    ├── serve.py                   # Local static server (no-store so edits take effect)
-    ├── verify_integration.py      # Static scan of build output for integration points
+    ├── serve.py                   # Local static server (no-store, Content-Encoding for .br/.gz WebGL builds)
+    ├── verify_integration.py      # Static scan of build output (Unity: project source too) for integration points
     ├── jogos_observer.js          # Injected runtime observer (init / storage / pause hooks)
     └── jogos_test.py              # Playwright runtime test for the three gate checks
 ```
@@ -189,7 +189,7 @@ Then integrate the Jogos SDK into the current game following .agents/skills/jogo
 | three.js / PlayCanvas / Babylon | ✅ | Same as H5 (page-first `jogos-boot.js`) | `examples/threejs-demo` |
 | Cocos Creator 3.x | ✅ | Page-first `jogos-boot.js` build template + platform TypeScript wrapper + `JogosBridge.ts` | `examples/cocos-demo` |
 | Cocos Creator 2.x | ✅ | Same HTML5 SDK (identical API) with page-first `jogos-boot.js` | See `jogos-cocos-integration` |
-| Unity WebGL | ✅ | `JogosSDK` source project (v1.4.0) + page-first `jogos-boot.js` (download in `<head>`, `init` + `loadingStart` on `DOMContentLoaded`) + playable IAA demo | `examples/unity-demo` |
+| Unity WebGL | ✅ | `JogosSDK` source project (v1.4.1) + page-first `jogos-boot.js` (download in `<head>`, `init` + `loadingStart` on `DOMContentLoaded`) + playable IAA demo (`webGLTemplate: PROJECT:Jogos`) | `examples/unity-demo` |
 
 ---
 

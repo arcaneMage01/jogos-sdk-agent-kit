@@ -141,6 +141,7 @@ Full project: [`examples/cocos-demo/`](../examples/cocos-demo/) (Cocos Creator 3
 
 ## D. Unity WebGL
 
+0. Build a clean WebGL player of the project first and fix any existing compile/link/template errors; only then integrate the SDK.
 1. Open [`examples/unity-demo/`](../examples/unity-demo/) (Unity 2021.3) and press Play
 2. Integration code lives in `Assets/Demo/IAA/Scripts/`:
    - `StartLoad.cs`: `JogosSDK.Init(ready, onError)` → load the gameplay scene (and keep playing without
@@ -160,7 +161,7 @@ Full project: [`examples/cocos-demo/`](../examples/cocos-demo/) (Cocos Creator 3
    keep it in the first scene. How you inject it is up to you: a custom Unity template, a preprocessor,
    or a post-build step. `examples/unity-demo/Assets/WebGLTemplates/Jogos/` is only a reference example; do not force
    integrators to replace their existing template with it.
-4. Business project: also put `Init` in the first scene and **do not** handle focus-loss pause yourself (the SDK does it)
+4. Business project: also put `Init` in the first scene, keep saves in `PlayerPrefs`, make sure third-party ad SDKs are compiled out in the Jogos build (platform macros are fine), and **do not** handle focus-loss pause yourself (the SDK does it)
 5. Banner uses the `JogosBanner` component / `Resources/JogosBanner.prefab`, never the H5 API
 6. Multi-platform build: switch with `window.JOGOS_ENABLED = false` before the boot script, or append
    `?jogos=0` / `?platform=<other>` to the page URL. Disabled builds do not load the Jogos SDK and skip

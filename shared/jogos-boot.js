@@ -22,7 +22,8 @@
  *
  * Usage (H5 / three.js / Cocos):
  *   <script src="jogos-boot.js"></script>
- *   <script src="jogos-boot.js" data-engine="Unity"></script>   // explicit engine
+ * Unity WebGL uses its own variant (calls init('Unity')), not this file:
+ *   examples/unity-demo/Assets/WebGLTemplates/Jogos/TemplateData/jogos-boot.js
  *
  * Options (set before this script, or by query string):
  *   window.JOGOS_ENABLED = false;   // disable Jogos on this page/platform

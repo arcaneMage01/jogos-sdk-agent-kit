@@ -53,8 +53,8 @@
 │   ├── publish-mcp.md             # Store publishing through the Jogos MCP server
 │   └── ChangeLogs/                # Dated change log, one file per day (YYYY-MM-DD.md)
 └── tools/
-    ├── serve.py                   # Local static server (no-store so edits take effect)
-    ├── verify_integration.py      # Static scan of build output for integration points
+    ├── serve.py                   # Local static server (no-store, Content-Encoding for .br/.gz WebGL builds)
+    ├── verify_integration.py      # Static scan of build output (Unity: project source too) for integration points
     ├── jogos_observer.js          # Injected runtime observer (init / storage / pause hooks)
     └── jogos_test.py              # Playwright runtime test for the three gate checks
 ```
@@ -187,7 +187,7 @@ cp -r .agents/skills/jogos-sdk-core .agents/skills/jogos-h5-integration <your-ga
 | three.js / PlayCanvas / Babylon | ✅ | 与 H5 相同（页面先行 `jogos-boot.js`） | `examples/threejs-demo` |
 | Cocos Creator 3.x | ✅ | 页面先行 `jogos-boot.js` 构建模板 + 平台 TypeScript 封装 + `JogosBridge.ts` | `examples/cocos-demo` |
 | Cocos Creator 2.x | ✅ | 同一个 HTML5 SDK（API 完全一致）+ 页面先行 `jogos-boot.js` | 见 `jogos-cocos-integration` |
-| Unity WebGL | ✅ | `JogosSDK` 源码工程（v1.4.0）+ 页面先行 `jogos-boot.js`（`<head>` 中开始下载，`DOMContentLoaded` 时 `init` + `loadingStart`）+ 可玩 IAA 示例 | `examples/unity-demo` |
+| Unity WebGL | ✅ | `JogosSDK` 源码工程（v1.4.1）+ 页面先行 `jogos-boot.js`（`<head>` 中开始下载，`DOMContentLoaded` 时 `init` + `loadingStart`）+ 可玩 IAA 示例（`webGLTemplate: PROJECT:Jogos`） | `examples/unity-demo` |
 
 ---
 
