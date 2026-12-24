@@ -307,3 +307,52 @@ name / table name / cache key in the console.
 **Symptom**: startup reads empty or guest data, then overwrites cloud progress — a rollback.
 **Cause**: `init` has not yet restored cloud data into localStorage, so the read hits stale/empty local values.
 **Fix**: perform every storage read/write after `init` succeeds; in the loading scene, wait for init before loading the save.
+
+### 34. 💥 Unity `.jslib` helpers vanish in `framework.js` (`ReferenceError: isEnabled is not defined`)
+
+**Symptom**: C# calls `JogosSDK_IsEnabled` / `JogosSDK_Init` and the browser throws
+`ReferenceError: isEnabled is not defined` (or `loadSdk` / `sendToUnity` is not defined). Init never
+resolves and the game hangs on the loading screen.
+**Cause** (verified against Unity 2021.3's bundled Emscripten `src/modules.js` and `src/jsifier.js`):
+`LibraryManager.load()` evaluates the `.jslib` with `eval()` inside a temporary function scope and then
+discards it. `jsifier` emits **only** `mergeInto` function properties reachable from C# `DllImport`
+symbols (plus their `__deps` and `__postset` snippets), stringified via `Function.toString()`.
+Top-level `function`/`var` helpers, IIFE scopes, custom `mergeInto` helper properties, and even
+non-DllImport `mergeInto` entries (such as `JogosSDK_wait` when called only from JS) are not emitted.
+**Fix**:
+
+- Inject shared helpers once via `JogosSDK_IsEnabled__postset` and declare
+  `JogosSDK_Xxx__deps: ['JogosSDK_IsEnabled']` on the other entries. Do not wrap the file in an IIFE and
+  do not rely on non-DllImport `mergeInto` entries from JS (`tools/build_unity_jslib.py` does this).
+- Never rely on `_JogosSDK_load()` or `_JogosSDK_wait()` cross-entry calls without listing them in
+  `__deps`; use top-level helpers (`getSdk()` / `jogosWait()`) inside the postset block.
+- Verify quickly with `node tools/test_unity_jslib.js <jslib> <C# dir>` (simulates Emscripten linking
+  without a 10-minute Player build). `verify_integration.py` also checks this statically.
+
+### 35. 💥 Unity `SendMessage` from `.jslib` throws `MissingMethodException` on `int` callbacks
+
+**Symptom**: `JSLibCallback_HasAdblock(int result)` (or `JSLibCallback_GetRewardAdCount(int count)`)
+logs `MissingMethodException: Method '...JSLibCallback_HasAdblock' not found` even though the method
+exists on the `JogosSDKSingleton` component.
+**Cause**: Unity WebGL's `SendMessage` JS bridge (in `framework.js`) dispatches by JS `typeof`:
+`string` goes to `_SendMessageString` (matches only `string`/parameterless methods), whereas a JS
+`number` goes to `_SendMessageFloat` (matches numeric C# parameters such as `int`). Converting results
+to strings with `'' + payload` therefore breaks `int` callbacks.
+**Fix**: in `sendToUnity`, pass booleans as JS numbers (`payload ? 1 : 0`) and numbers unchanged
+(`typeof payload === 'number' ? payload`), and only stringify objects (`JSON.stringify`) and strings.
+Verified in a real Unity 2021 WebGL build via Playwright: passing `"1"` threw `MissingMethodException`,
+passing `1` (number) invoked `JSLibCallback_HasAdblock(int)` with zero errors.
+
+
+### 36. ⚠️ Startup `2 FS.syncfs operations in flight` and rare `null function` on first-run IndexedDB mount
+
+**Symptom**: Unity WebGL console warns `warning: 2 FS.syncfs operations in flight at once`; on rare runs
+(~1 in 5 fresh browser profiles) startup aborts with `RuntimeError: null function` / `table index is out of bounds`
+inside IDBFS `reconcile` (`index.openKeyCursor.onsuccess`) and `loadingEnd` is never reached.
+**Cause**: Unity's own `/idbfs` mount performs an initial `FS.syncfs(populate)` while another save/init path
+starts a second `FS.syncfs` concurrently. Emscripten's IDBFS reconcile is not safe to run twice in parallel
+against the same database. Note that after retrying on the same build, subsequent runs pass
+(`jogos_test.py` 8 PASS / 0 FAIL).
+**Fix**: in the SDK's cloud-save layer, chain (do not overlap) its IndexedDB population/sync with Unity's initial
+IDBFS mount and avoid triggering `PlayerPrefs.Save()` -> `syncfs` while an earlier `syncfs` is still in flight.
+Until fixed, re-running `tools/jogos_test.py` once distinguishes this race from a deterministic integration failure.

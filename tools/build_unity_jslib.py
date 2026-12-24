@@ -10,7 +10,8 @@ Strategy:
   (Emscripten emits globalVariablePostSet once into framework.js).
 - Add __deps: ['JogosSDK_IsEnabled'] to every other JogosSDK_* entry so the postset is
   guaranteed to be emitted even if a specific entry is linked independently.
-- Convert boolean payloads to '1'/'0' in sendToUnity (C# JSLibCallback_HasAdblock takes int).
+- Convert boolean payloads to JS numbers 1/0 and keep numbers numeric in sendToUnity
+  (Unity SendMessage routes strings to _SendMessageString, which misses C# int callbacks).
 """
 import json
 import re
@@ -100,9 +101,9 @@ def transform(src):
     header = src[len('(function () {'):m_start].strip('\n')
     obj_body = src[obj_open + 1:obj_close]
 
-    # Patch sendToUnity so boolean results become '1'/'0' (C# int callback).
+    # Patch sendToUnity so booleans become JS numbers 1/0 and numbers stay numeric (C# int callbacks).
     old_payload = "typeof payload === 'object' ? JSON.stringify(payload) : '' + payload"
-    new_payload = "typeof payload === 'object' ? JSON.stringify(payload) : typeof payload === 'boolean' ? (payload ? '1' : '0') : '' + payload"
+    new_payload = "typeof payload === 'object' ? JSON.stringify(payload) : typeof payload === 'boolean' ? (payload ? 1 : 0) : (typeof payload === 'number' ? payload : '' + payload)"
     assert old_payload in header, 'sendToUnity payload pattern not found'
     header = header.replace(old_payload, new_payload)
 
@@ -189,14 +190,19 @@ if __name__ == "__main__":
         description="Rebuild Unity jogos-sdk.unity.jslib with Emscripten-safe __postset helpers"
     )
     parser.add_argument("src", nargs="?", default=default_src,
-                        help="Pristine upstream jslib path (do not pass an already rebuilt file)")
+                        help="Pristine upstream jslib from an official SDK release "
+                             "(default: example jslib; if already rebuilt, exits 0 as a no-op)")
     parser.add_argument("dst", nargs="?", default=default_src,
-                        help="Output jslib path (defaults to in-place on the example)")
+                        help="Output jslib path (defaults to in-place on src)")
     args = parser.parse_args()
 
     with open(args.src, encoding="utf-8") as fh:
         src_text = fh.read()
     if "__postset" in src_text:
+        if os.path.abspath(args.src) == os.path.abspath(args.dst):
+            print("Already in __postset layout, nothing to do: %s "
+                  "(pass a pristine upstream jslib from an official SDK release to rebuild)" % args.src)
+            raise SystemExit(0)
         raise SystemExit("Source already contains __postset; pass a pristine upstream jslib to avoid double wrapping.")
     out_text = transform(src_text)
     with open(args.dst, "w", encoding="utf-8") as fh:

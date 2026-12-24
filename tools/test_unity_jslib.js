@@ -1,10 +1,18 @@
 // Simulate Emscripten jsifier: only mergeInto functions reachable via roots + __deps,
 // plus __postset snippets, are emitted into framework.js.
 const fs = require('fs');
+const path = require('path');
 const vm = require('vm');
 
+const defaultCsDir = path.resolve(__dirname, '..', 'examples', 'unity-demo', 'Assets', '_JogosSDK');
 const jslibPath = process.argv[2];
-const csDir = process.argv[3];
+const csDir = process.argv[3] || defaultCsDir;
+if (!jslibPath || !fs.existsSync(jslibPath) || !fs.existsSync(csDir)) {
+  console.error('Usage: node tools/test_unity_jslib.js <jogos-sdk.unity.jslib> [C# SDK dir (Assets/_JogosSDK)]');
+  if (jslibPath && !fs.existsSync(jslibPath)) console.error('  jslib not found: ' + jslibPath);
+  if (!fs.existsSync(csDir)) console.error('  C# dir not found: ' + csDir);
+  process.exit(2);
+}
 const code = fs.readFileSync(jslibPath, 'utf8');
 
 const sandbox = {
@@ -112,7 +120,7 @@ messages.length = 0;
 runtimeCtx._JogosSDK_HasAdblock();
 setTimeout(() => {
   const m = messages.find(x => x[1] === 'JSLibCallback_HasAdblock');
-  assert(!!m && m[2] === '1', 'HasAdblock(true) sends string "1" (got ' + JSON.stringify(m) + ')');
+  assert(!!m && m[2] === 1, 'HasAdblock(true) sends number 1 (got ' + JSON.stringify(m) + ')');
 
   // Init -> resolves system info object
   messages.length = 0;

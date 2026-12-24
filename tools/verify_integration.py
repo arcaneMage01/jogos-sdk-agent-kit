@@ -290,22 +290,34 @@ def main():
                ("Debug markers found: %s" % ", ".join(leftovers)) if leftovers else "")
 
     # ---------------- 9. Unity WebGL glue (jslib helper survival + template path)
-    if is_unity:
+    is_jslib_target = os.path.isfile(abs_target) and abs_target.lower().endswith(".jslib")
+    if is_unity or is_jslib_target:
         jslib_paths = []
-        for root, dirs, names in os.walk(abs_target):
-            dirs[:] = [d for d in dirs if d.lower() not in SKIP_DIRS]
-            for name in names:
-                if name.endswith(".jslib"):
-                    jslib_paths.append(os.path.join(root, name))
+        if is_jslib_target:
+            jslib_paths.append(abs_target)
+        else:
+            for root, dirs, names in os.walk(abs_target):
+                dirs[:] = [d for d in dirs if d.lower() not in SKIP_DIRS]
+                for name in names:
+                    if name.endswith(".jslib"):
+                        jslib_paths.append(os.path.join(root, name))
         for jslib_path in jslib_paths:
             try:
                 with open(jslib_path, "r", encoding="utf-8", errors="ignore") as fh:
                     js = fh.read()
             except OSError:
                 continue
-            if "mergeInto(LibraryManager.library" not in js:
+            # Only inspect the Jogos SDK plugin: other plugins (WebGLInput, Log, SaveGuard, etc.)
+            # legitimately use mergeInto or IIFEs without needing Jogos __postset / sendToUnity glue.
+            is_jogos_jslib = ("jogos" in os.path.basename(jslib_path).lower()
+                              or "JogosSDK_IsEnabled" in js or "JogosSDK_Init" in js)
+            if not is_jogos_jslib:
                 continue
-            rel_js = os.path.relpath(jslib_path, abs_target)
+            if "mergeInto(LibraryManager.library" not in js:
+                report.add("FAIL", "Unity jslib glue (%s)" % jslib_path,
+                           "Jogos jslib does not call mergeInto(LibraryManager.library, ...)")
+                continue
+            rel_js = os.path.basename(jslib_path) if is_jslib_target else os.path.relpath(jslib_path, abs_target)
             problems = []
             if js.lstrip().startswith("(function"):
                 problems.append("wrapped in IIFE (Emscripten strips top-level helpers)")
@@ -315,11 +327,12 @@ def main():
                 problems.append("bare cross-entry _JogosSDK_load/_JogosSDK_wait call (pruned unless in __deps)")
             report.add("FAIL" if problems else "PASS", "Unity jslib glue (%s)" % rel_js,
                        "; ".join(problems) if problems else "")
-            bool_conv = "'1' : '0'" in js or "1 : 0" in js
-            if not bool_conv:
+            # Unity SendMessage routes JS strings to _SendMessageString, so '1'/'0' strings still
+            # throw MissingMethodException on C# int callbacks; only numeric 1/0 works.
+            if "payload ? 1 : 0" not in js:
                 report.add("WARN", "Unity jslib boolean callback",
-                           "sendToUnity does not convert booleans to '1'/'0'; "
-                           "JSLibCallback_HasAdblock(int) may throw MissingMethodException")
+                           "sendToUnity must convert booleans to JS numbers (payload ? 1 : 0); "
+                           "string '1'/'0' throws MissingMethodException on JSLibCallback_HasAdblock(int)")
 
     if is_unity_project:
         ps_asset = os.path.join(abs_target, "ProjectSettings", "ProjectSettings.asset")
