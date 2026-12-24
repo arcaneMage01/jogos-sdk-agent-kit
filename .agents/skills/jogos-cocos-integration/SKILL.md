@@ -10,6 +10,8 @@ description: Integrate the Jogos SDK into Cocos Creator 2.x / 3.x games. Use whe
 > `isAdService` is linked to that initial ads confirmation: ads confirmed ⇒ MUST be enabled (`true`); ads
 > declined ⇒ does not need to be enabled, but still load the SDK and run `init` → `loadingStart` →
 > `loadingEnd`.
+> **Already-published game (updates only):** skip this confirmation and keep the existing settings
+> and ad behavior unless the user explicitly asks to change them.
 
 Cocos uses the platform-provided TypeScript wrapper. **Do not** write raw `JOGOS_SDK.init` calls.
 Read `jogos-sdk-core` first for the shared contract.

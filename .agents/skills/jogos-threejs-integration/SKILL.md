@@ -10,6 +10,8 @@ description: Integrate the Jogos SDK into games with a custom WebGL loop such as
 > `isAdService` is linked to that initial ads confirmation: ads confirmed ⇒ MUST be enabled (`true`); ads
 > declined ⇒ does not need to be enabled, but still load the SDK and run `init` → `loadingStart` →
 > `loadingEnd`.
+> **Already-published game (updates only):** skip this confirmation and keep the existing settings
+> and ad behavior unless the user explicitly asks to change them.
 
 The protocol is identical to H5 (see `jogos-sdk-core`); the only differences are the **render loop and pause**.
 Use `shared/jogos-bridge.js` directly and do not rewrite the lifecycle.

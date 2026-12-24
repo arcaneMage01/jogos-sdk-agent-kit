@@ -9,6 +9,9 @@ The main flow (ads / banner / ranking / cloud save / IAP dedupe) is in [`main-fl
 > game that serves no ads. Before changing code, confirm with the user whether the game will serve
 > ads (never guess); if no, skip the ad calls and leave `isAdService` off (not needed — it is linked to
 > that initial ads confirmation), but the mandatory SDK integration and lifecycle still apply.
+> **Already-published game (updates only):** skip this confirmation and keep the existing
+> settings/ad behavior; do not change `save_game_settings` / `isAdService` unless the user explicitly
+> asks.
 
 ---
 

@@ -10,6 +10,8 @@ description: "Minimal Jogos SDK integration for Unity WebGL: page-first SDK prel
 > `isAdService` is linked to that initial ads confirmation: ads confirmed ⇒ MUST be enabled (`true`); ads
 > declined ⇒ does not need to be enabled, but still load the SDK and run `init` → `loadingStart` →
 > `loadingEnd`.
+> **Already-published game (updates only):** skip this confirmation and keep the existing settings
+> and ad behavior unless the user explicitly asks to change them.
 
 Minimal integration only: init, loading order, ads, save, banner and ranking. Do not copy internal
 project pipelines or framework-specific code.

@@ -10,6 +10,9 @@
 > game that serves no ads. Before changing code, confirm with the user whether the game will serve
 > ads; never guess. If no, skip the ad calls below and do not enable `isAdService` in
 > `save_game_settings` — do not skip the SDK or lifecycle.
+> **Already-published game (updates only):** skip this confirmation and keep the existing
+> settings/ad behavior; do not change `save_game_settings` / `isAdService` unless the user explicitly
+> asks. The SDK integration and lifecycle still apply.
 
 ## 0. Overview
 

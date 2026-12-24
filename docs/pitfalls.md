@@ -5,6 +5,9 @@ Format: **symptom → cause → fix**. Items marked 💥 are frequent submission
 > **SDK integration is mandatory for every game; serving ads is optional but must be confirmed with the
 > user (never guessed).** Every game, including a free game with no ads, must complete
 > `init` → `loadingStart` → `loadingEnd`.
+> **Already-published game (updates only):** skip the ads confirmation and keep the existing
+> settings/ad behavior; do not change `save_game_settings` / `isAdService` unless the user explicitly
+> asks.
 
 ***
 

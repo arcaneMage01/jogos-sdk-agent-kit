@@ -14,6 +14,8 @@ The SDK kit gets a game **running** on the platform SDK. This document covers th
 > Whether the game serves ads **must be confirmed with the user** before changing code and before
 > `save_game_settings` — never guess. `isAdService` is linked to that initial ads confirmation: ads confirmed
 > ⇒ it must be enabled (`true`); ads declined ⇒ it does not need to be enabled.
+> **Already-published game (updates only):** skip those setup confirmations and keep the existing
+> settings (`save_game_settings`, `isAdService`, ...) unless the user explicitly asks to change them.
 
 The MCP server wraps the developer console workflow end to end:
 create a draft → upload build + covers → pass the self-test gate → submit for review.
@@ -87,7 +89,8 @@ OAuth discovery works as-is.
 Optional: `genderCodes`, `gameMonentization`, `deductionRatio`, `isAiGame`.
 
 `isAiGame` is developer-set (`1` = AI game): purely a game type marker for platform categorization,
-it carries no other behavior. Ask the user which value to pass instead of assuming.
+it carries no other behavior. Ask the user which value to pass instead of assuming. This applies to
+new games (`create_game`); an already-published update keeps its existing settings.
 
 Rules enforced by the server:
 
@@ -131,7 +134,7 @@ check and do not guess.
 ## 3. Happy path
 
 ```text
-confirm ads with the user → never guess; isAdService linked (true if ads, not enabled if no ads); SDK integration mandatory
+confirm ads with the user (new games) → never guess; isAdService linked (true if ads, not enabled if no ads); SDK integration mandatory
 get_guidelines            → read the rules once
 list_catalog              → resolve the five ID fields
 check_game_name           → must be available before any upload or draft
@@ -145,6 +148,10 @@ get_publish_status        → qa.checks must all pass
 publish_game              → submit for review
 get_publish_status        → poll until approved / rejected
 ```
+
+For an already-published game that is only being updated, skip the `create_game` step and the
+ads/`isAiGame` confirmations; do not change existing settings (`save_game_settings`, `isAdService`,
+...) unless the user explicitly asks. Upload the new build and reuse the existing configuration.
 
 The build must already integrate the Jogos SDK and complete the required lifecycle
 (`init` → `loadingStart` → `loadingEnd`), whether or not the game serves ads. The console flow is
@@ -246,7 +253,8 @@ The tool returns `chunkSize` (4MB), `partUrl` and `completeUrl`. Upload **each s
 - `isAdService`: linked to the initial ads confirmation (never guess; ask together with `isAiGame`).
   If the user confirmed ads, it MUST be enabled (`true`); if the user declined ads, it does not need to
   be enabled. The mandatory SDK integration and `init` → `loadingStart` → `loadingEnd` lifecycle still
-  apply either way.
+  apply either way. For an already-published update, keep the existing value; do not change it unless
+  the user explicitly asks.
 - **Optional modules are off by default; only `isAdService` needs a user confirmation.** Do not ask
   the user to confirm the other optional modules one by one. Enable the user-module option only when
   the game actually uses the item shop, friend relationships or has its own game server; enabling it
@@ -257,7 +265,8 @@ The tool returns `chunkSize` (4MB), `partUrl` and `completeUrl`. Upload **each s
 
 Every game published over MCP must integrate the Jogos SDK and the required lifecycle; a game that
 serves no ads still runs, but it earns nothing. Whether the game serves ads **must be confirmed with
-the user** — never guessed.
+the user** — never guessed. For an already-published game that is only being updated, keep the
+existing `isAdService` setting and ad behavior; do not ask or change it unless the user explicitly asks.
 
 To earn from ads, all conditions are required:
 
@@ -355,7 +364,9 @@ draft); `get_game` returns none of these.
 
 Iterating on a live or once-submitted game is not the same as the first submission: while a version is
 still in review, a second `publish_game` is refused or leaves the state ambiguous. So read
-`get_publish_status(gameId)` **before** submitting and branch on `versionStatus`:
+`get_publish_status(gameId)` **before** submitting and branch on `versionStatus`. When updating an
+already-published game, keep its existing settings (`save_game_settings`, `isAdService`, ...) unchanged
+unless the user explicitly asks; only upload the new build and resubmit.
 
 | `versionStatus` | State | What to do |
 |---|---|---|

@@ -10,6 +10,9 @@ description: Core integration contract for the Jogos platform SDK (HTML5 build, 
 > `isAdService` is linked to that initial ads confirmation: ads confirmed ⇒ it must be enabled (`true`); ads
 > declined ⇒ it does not need to be enabled. "No ads" means no ad calls; it does **not** remove the
 > SDK or the mandatory `init` → `loadingStart` → `loadingEnd` lifecycle.
+> **Already-published game (updates only):** if the user is only integrating or updating an existing
+> published game, skip the setup confirmation and do not change any existing settings (`isAdService`,
+> `save_game_settings`, ...) unless the user explicitly asks; keep the current settings and ad behavior.
 
 This skill covers **protocol and semantics only** and is engine-agnostic. Pair it with the engine skill:
 
@@ -118,6 +121,8 @@ Full signatures and types: `references/api.md`.
 > user confirmed ads, it MUST be enabled (`true`) and ad calls go only through the Jogos SDK; if the
 > user declined ads, it does not need to be enabled and no `requestAd`/banner calls are made. The
 > mandatory SDK integration and lifecycle always remain.
+> **Already-published updates:** skip this confirmation and keep the existing settings/ad behavior
+> (`isAdService`, `save_game_settings`, ...) unless the user explicitly asks to change them.
 
 ```js
 const cb = {

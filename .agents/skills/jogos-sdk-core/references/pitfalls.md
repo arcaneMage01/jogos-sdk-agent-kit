@@ -14,7 +14,9 @@ This file only lists items **you must check when changing code**.
 ## Ads
 
 - [ ] Ads are enabled only after the user explicitly confirmed them (never guess); no ads still keeps the
-      mandatory SDK integration/lifecycle and does not need to enable `isAdService`
+      mandatory SDK integration/lifecycle and does not need to enable `isAdService`; for an
+      already-published game that is only being integrated/updated, skip the question and keep the
+      existing settings/ad behavior unless the user explicitly asks
 - [ ] Only `onfinished` is treated as success; `onerror` never grants a reward
 - [ ] Code does not assume `onstarted` always arrives first
 - [ ] Requests use an in-flight lock and the button is disabled

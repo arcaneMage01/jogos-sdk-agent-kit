@@ -7,6 +7,8 @@
 > even a free game that serves no ads. Whether the game serves ads **must be confirmed with the user**
 > before implementation and before `save_game_settings`; never guess — `isAdService` is linked to that
 > initial ads confirmation (ads confirmed: must be enabled; ads declined: does not need to be enabled).
+> **Already-published game (updates only):** skip this confirmation and keep the existing settings
+> (`save_game_settings`, `isAdService`, ...) unless the user explicitly asks to change them.
 
 ## 1. Bundle size and compatibility
 
@@ -51,7 +53,8 @@ document.addEventListener('visibilitychange', () => {
 
 > Ads are optional, but **must be confirmed with the user** (never guessed). These rules apply when the
 > game serves ads; a free game without ads still integrates the Jogos SDK and its lifecycle, it just
-> makes no ad calls and does not need to enable `isAdService`.
+> makes no ad calls and does not need to enable `isAdService`. These confirmation rules are for new
+> integrations; an already-published game being updated keeps its existing settings/ad behavior.
 
 ### General
 
@@ -101,8 +104,9 @@ await JOGOS_SDK.game.loadingEnd();
 
 - `init` must complete before any other SDK call.
 - `loadingStart` and `loadingEnd` are both mandatory, in the order above.
-- Serving ads is optional and must be confirmed with the user; ad serving does not affect the
-  mandatory SDK integration or lifecycle.
+- Serving ads is optional and must be confirmed with the user (new integrations; an already-published
+  update keeps its existing settings); ad serving does not affect the mandatory SDK integration or
+  lifecycle.
 
 **Page-first boot (all engines):** start the SDK from `index.html`, not from game code. Put
 `<script src="jogos-boot.js"></script>` first in `<head>` (before stylesheets and engine scripts). It
@@ -148,4 +152,4 @@ booted) makes the funnel serial (engine first, SDK afterwards) and is not accept
 | "Add a third-party ad SDK for extra revenue" | Immediate rejection with no feedback |
 | "Saves are handled by the platform" | Use a stable key and select the data module in the submission form |
 | "`loadingEnd` can be called anywhere" | Too early causes a white screen; too late skews stats — both can be judged as a broken integration |
-| "Free games without ads don't need the SDK / lifecycle" | Wrong: SDK integration and `init` → `loadingStart` → `loadingEnd` are mandatory for every game; only ad serving is optional and must be confirmed by the user, never guessed |
+| "Free games without ads don't need the SDK / lifecycle" | Wrong: SDK integration and `init` → `loadingStart` → `loadingEnd` are mandatory for every game; only ad serving is optional and must be confirmed by the user, never guessed. For an already-published update, keep the existing settings and skip the question |

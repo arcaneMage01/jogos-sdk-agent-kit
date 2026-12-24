@@ -20,6 +20,9 @@
 > 也一样。唯一**必须由用户确认、禁止盲猜**的是：这个游戏是否需要接入广告（广告变现）。请在改动
 > 代码前和 `save_game_settings` 前向用户确认。`isAdService` 与初始广告确认联动：确认接入广告时**必须
 > 开启**（`true`）；不接广告时**不需要开启**。
+>
+> **已上线游戏（仅接入/更新）：** 如果用户只是接入或更新已上线的游戏，跳过广告设置询问，不要修改
+> 任何已有设置（`save_game_settings`、`isAdService` 等），除非用户明确要求；保持现有设置和广告行为。
 
 > 本文档为 [英文版 README](README.md) 的中文译本；如两版存在差异，以英文版为准。
 
@@ -119,7 +122,8 @@ await window.JOGOS_SDK.game.continuePlay();
    `onstarted → onfinished` 的顺序（存在直接走 `finished` 的路径）。
 4. **是否接入广告是可选项，但必须由用户明确确认（禁止盲猜）。** 最初的广告确认直接决定
    `isAdService`：确认接广告必须开启（`true`），不接广告不需要开启。不接广告不会免除 SDK 接入与
-   生命周期，只是不调用广告接口。
+   生命周期，只是不调用广告接口。已上线游戏如果只是接入或更新，跳过该确认，保持现有设置和广告行为，
+   除非用户明确要求修改。
 
 ---
 
@@ -167,7 +171,8 @@ cp -r .agents/skills/jogos-sdk-core .agents/skills/jogos-h5-integration <your-ga
 把下面这段直接交给 agent：
 
 ```
-先向用户确认本游戏是否接入广告——禁止盲猜（SDK 接入本身是必须的）。
+先确认本游戏是否接入广告——禁止盲猜（SDK 接入本身是必须的）。已上线游戏如果只是接入或更新，跳过
+询问，保持现有设置，除非用户明确要求修改。
 随后按以下技能把 Jogos SDK 接入当前游戏：.agents/skills/jogos-sdk-core/SKILL.md
 - 页面先行启动：index.html <head> 中引入 jogos-boot.js，DOMContentLoaded 时 init + loadingStart，与资源并行
 - 可玩后调用 loadingEnd（所有生命周期调用均为必须）
@@ -194,7 +199,8 @@ cp -r .agents/skills/jogos-sdk-core .agents/skills/jogos-h5-integration <your-ga
 ## 完整流程（确认广告 → 接入 SDK → 提审上架）
 
 一张图看完整条路径：**先问用户本游戏是否接入广告（禁止盲猜）**，然后接入必须的 SDK 生命周期、过两道
-关卡、备好物料，再通过 MCP 建游戏并提审。图中每个菱形都是真实的分支，走错就会卡住。
+关卡、备好物料，再通过 MCP 建游戏并提审。图中每个菱形都是真实的分支，走错就会卡住。已上线游戏如果
+只是接入或更新，跳过广告询问，保持现有设置（`isAdService`、`save_game_settings` 等），除非用户明确要求修改。
 
 ```mermaid
 flowchart TD
@@ -239,7 +245,7 @@ flowchart TD
 
 | 分支 | 走向 | 处理方式 |
 |---|---|---|
-| 广告 | 接 / 不接 | **先问用户，禁止盲猜。** 两个分支都必须接入 SDK 并走完生命周期；`save_game_settings` 的 `isAdService` 与初始广告确认联动——接广告必须开启（`true`），不接广告不需要开启。只有 `true` 且真实接入广告才有收益，也只有 `true` 会让自测多出 `SAVE_SDK` |
+| 广告 | 接 / 不接 | **先问用户，禁止盲猜。** 两个分支都必须接入 SDK 并走完生命周期；`save_game_settings` 的 `isAdService` 与初始广告确认联动——接广告必须开启（`true`），不接广告不需要开启。只有 `true` 且真实接入广告才有收益，也只有 `true` 会让自测多出 `SAVE_SDK`。已上线更新保持现有设置/广告行为，跳过询问，除非用户明确要求修改 |
 | 引擎 | H5 / three.js / Cocos / Unity | 读对应引擎技能——API 一致，封装不同 |
 | 两道关卡 | 通过 / 失败 | 非零退出即停；每个 FAIL 都要解释清楚再继续 |
 | `check_game_name` | 可用 / 重名 | 重名就停下、什么都不传，先换名——重名只会在后面的 `create_game` 才被拒 |
@@ -254,13 +260,14 @@ flowchart TD
 ### 几条容易踩的说明
 
 - **改动代码前和发布前先向用户确认本游戏是否接入广告，禁止盲猜。** 不接广告仍然必须接入 SDK 并完成
-  `init` → `loadingStart` → `loadingEnd`，只是不调用广告接口，`isAdService` 无需开启。
+  `init` → `loadingStart` → `loadingEnd`，只是不调用广告接口，`isAdService` 无需开启。已上线游戏如果
+  只是接入或更新，跳过该确认，保持现有设置，除非用户明确要求修改。
 - **页面先行启动**：在 `<head>` 中引入 `jogos-boot.js`，立即开始下载 SDK，并在 `DOMContentLoaded` 时
   调用 `init` + `loadingStart`，与引擎 / 资源并行加载。禁止在引擎启动后再由游戏代码下载或初始化 SDK，
   否则会变成串行等待。
 - 不确定 token 属于哪个开发者账号时，先调 `whoami` / `get_user_info`。
 - `check_game_name` 要在**任何**封面、视频、游戏包上传之前跑；`create_game` 提交时还会再校验一次。
-- `isAiGame`（建游戏）和广告接入决定（联动第二步的 `isAdService`）必须问用户，别照抄示例。
+- `isAiGame`（建游戏）和广告接入决定（联动第二步的 `isAdService`）必须问用户，别照抄示例；已上线更新复用现有设置，跳过询问，除非用户明确要求修改。
 - 已提交过的游戏迭代：提审前先 `get_publish_status`；审核中（`versionStatus = 0`、`pendingReview: true`）
   绝不能再提交一次——仍可撤回就去后台撤回，不可撤回就等官方通过或驳回。
 - `publish_game` 只进审核，是否上架由平台决定。
@@ -352,7 +359,7 @@ get_guidelines → list_catalog → check_game_name → upload_cover → create_
 
 - **先向用户确认是否接入广告（禁止盲猜）**：改动代码前和 `save_game_settings` 前都要问；无论接不接
   广告，SDK 接入与生命周期都是必须的；`isAdService` 与初始广告确认联动（接广告必须开启 `true` /
-  不接无需开启）
+  不接无需开启）；已上线更新跳过询问并保持现有设置，除非用户明确要求修改
 - **先查游戏名**：在传任何封面、视频、游戏包之前，`check_game_name` 必须返回 `available: true`；
   重名只会在后面的 `create_game` 才被拒，那时物料已经白传了
 - 上传是**两步票据**：工具返回一次性 URL，文件字节 POST 到该 URL，绝不要把字节放进工具参数
@@ -366,7 +373,8 @@ get_guidelines → list_catalog → check_game_name → upload_cover → create_
 
 广告收益：**所有游戏都必须接入 Jogos SDK**，但不接广告就没有收益。要做广告变现，必须由用户确认
 需要广告，接入 SDK + 广告调用，并在 `save_game_settings` 传 `"isAdService": true`，否则游戏内广告接口
-无法调用。用户不接广告时，保留必须的 SDK 接入、不调用广告接口，`isAdService` 无需开启。
+无法调用。用户不接广告时，保留必须的 SDK 接入、不调用广告接口，`isAdService` 无需开启。已上线更新
+保持现有 `isAdService` 设置和广告行为，除非用户明确要求修改。
 
 安装配置、已验证的响应结构、状态码，以及留给平台的待确认问题：
 [docs/publish-mcp.md](docs/publish-mcp.md)。
@@ -376,8 +384,8 @@ get_guidelines → list_catalog → check_game_name → upload_cover → create_
 
 ## 平台要求（摘要）
 
-- **所有游戏都必须接入 Jogos SDK**——是否接入广告可选项，但必须向用户确认（禁止盲猜）：只有用户
-  确认接入广告时才开启 `isAdService`，禁止自行假定
+- **所有游戏都必须接入 Jogos SDK**——是否接入广告可选项，但新接入必须向用户确认（禁止盲猜）：只有用户
+  确认接入广告时才开启 `isAdService`，禁止自行假定；已上线更新保持现有设置
 - 广告只能通过 Jogos SDK 请求；**禁止使用任何第三方广告 SDK**
 - 插屏仅用于关卡切换 / 玩家死亡 / 地图加载；绝不能在按钮点击或战斗过程中展示
 - 每个游戏都必须调用 `init` 并完成 `loadingStart` → `loadingEnd`；免费无广告的游戏同样要接入 SDK

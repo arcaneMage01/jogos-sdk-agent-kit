@@ -22,6 +22,10 @@ structure **an agent can execute directly**:
 > user (never guessed) is whether the game serves ads: ask before changing code and before
 > `save_game_settings`. `isAdService` is linked to that initial ads confirmation — ads confirmed: it **must**
 > be enabled (`true`); ads declined: it does **not** need to be enabled.
+>
+> **Already-published game (updates only):** if the user is only integrating or updating an existing
+> published game, skip the ads question and do not change any existing settings (`save_game_settings`,
+> `isAdService`, ...) unless the user explicitly asks; keep the current settings and ad behavior.
 
 ---
 
@@ -122,7 +126,8 @@ Four hard rules:
 4. **Ad serving is optional but must be explicitly confirmed by the user (never guessed).** That
    initial ads confirmation drives `isAdService`: ads confirmed ⇒ it must be enabled (`true`); ads
    declined ⇒ it does not need to be enabled. Not serving ads does not remove SDK integration or the
-   lifecycle.
+   lifecycle. For an already-published game being updated only, skip this confirmation and keep the
+   existing settings/ad behavior unless the user explicitly asks.
 
 ---
 
@@ -169,7 +174,9 @@ cp -r .agents/skills/jogos-sdk-core .agents/skills/jogos-h5-integration <your-ga
 **Option C: one-line task template**
 
 ```
-First ask the user whether this game serves ads — never guess (SDK integration itself is mandatory).
+First ask whether this game serves ads — never guess (SDK integration itself is mandatory). Skip the
+question for an already-published game that is only being integrated/updated, and keep existing
+settings unless the user explicitly asks.
 Then integrate the Jogos SDK into the current game following .agents/skills/jogos-sdk-core/SKILL.md:
 - page-first boot: jogos-boot.js in index.html <head>, init + loadingStart on DOMContentLoaded in parallel with assets
 - loadingEnd once playable (all lifecycle calls mandatory)
@@ -197,7 +204,9 @@ Then integrate the Jogos SDK into the current game following .agents/skills/jogo
 
 One picture for the whole path: **ask the user whether the game serves ads first** (never guess), then
 integrate the mandatory SDK lifecycle, clear the two gates, prepare the assets, and create/submit the
-game over MCP. Every diamond is a real branch where the flow can stop.
+game over MCP. Every diamond is a real branch where the flow can stop. For an already-published game
+that is only being integrated or updated, skip the ads question and keep its existing settings
+(`isAdService`, `save_game_settings`, ...) unless the user explicitly asks.
 
 ```mermaid
 flowchart TD
@@ -242,7 +251,7 @@ The branches, and what to do at each one:
 
 | Branch | Outcome | Action |
 |---|---|---|
-| Ads | yes / no | **Ask the user first, never guess.** SDK integration/lifecycle is mandatory in both branches; `isAdService` in `save_game_settings` follows the initial ads confirmation — ads confirmed: must be enabled (`true`); ads declined: does not need to be enabled. Only `true` + actual ad calls through the SDK earn, and only `true` adds `SAVE_SDK` to the gate |
+| Ads | yes / no | **Ask the user first, never guess.** SDK integration/lifecycle is mandatory in both branches; `isAdService` in `save_game_settings` follows the initial ads confirmation — ads confirmed: must be enabled (`true`); ads declined: does not need to be enabled. Only `true` + actual ad calls through the SDK earn, and only `true` adds `SAVE_SDK` to the gate. For an already-published update, keep the existing settings/ad behavior and skip the question unless the user explicitly asks |
 | Engine | H5 / three.js / Cocos / Unity | Read the matching engine skill — the API is identical, the wrapper is not |
 | Gates | PASS / FAIL | Non-zero exit means stop; explain every FAIL before continuing |
 | `check_game_name` | `available` / `DUPLICATE` | Duplicate: stop, upload nothing, get another name — a duplicate is only rejected later at `create_game` |
@@ -258,7 +267,8 @@ Stage references: integration → [docs/main-flow.md](docs/main-flow.md) · gate
 
 - **Confirm with the user whether the game serves ads before coding and before publishing — never
   guess.** "No ads" still requires the mandatory SDK integration and `init` → `loadingStart` →
-  `loadingEnd`; it only means no ad calls and `isAdService` does not need to be enabled.
+  `loadingEnd`; it only means no ad calls and `isAdService` does not need to be enabled. Skip this for
+  an already-published game being updated only; keep its existing settings unless the user explicitly asks.
 - **Boot the SDK page-first**: `jogos-boot.js` in `<head>` starts the SDK download immediately and runs
   `init` + `loadingStart` on `DOMContentLoaded`, in parallel with engine/assets. Never download or
   initialize the SDK from game/engine code after the engine has booted — that makes loading serial.
@@ -266,7 +276,8 @@ Stage references: integration → [docs/main-flow.md](docs/main-flow.md) · gate
 - `check_game_name` runs **before** any cover, video or package upload, and `create_game` re-validates
   the name once more.
 - Confirm `isAiGame` (create) and the ads decision (which drives `isAdService` in settings) with the
-  user; never copy them from the example.
+  user; never copy them from the example. For an already-published update, reuse the existing
+  settings and skip the confirmation unless the user explicitly asks to change them.
 - Resubmitting a new version: read `get_publish_status` first. A version in review
   (`versionStatus = 0`, `pendingReview: true`) must never be submitted again — withdraw it in the console
   when it is still withdrawable, otherwise wait for approval or rejection.
@@ -364,7 +375,8 @@ Seven things to know before you start:
 - **confirm ads with the user first (never guess)**: ask before changing code and before
   `save_game_settings` whether the game serves ads; SDK integration and lifecycle are mandatory either
   way. `isAdService` is linked to that initial ads confirmation — ads confirmed ⇒ must be enabled (`true`);
-  ads declined ⇒ it does not need to be enabled
+  ads declined ⇒ it does not need to be enabled; for an already-published update, skip the question and
+  keep existing settings unless the user explicitly asks
 - **check the game name first**: `check_game_name` must return `available: true` before any cover,
   video or package is uploaded — a duplicate is only rejected later, at `create_game`
 - uploads are **two-step tickets**: the tools return a one-time URL and the bytes are POSTed there,
@@ -383,7 +395,8 @@ Ads: **every game must integrate the Jogos SDK**, but a game that serves no ads 
 monetize, the user must confirm they want ads; then integrate the SDK + ad calls **and** pass
 `"isAdService": true` to `save_game_settings` — only then do the in-game ad APIs work. If the user says
 no ads, keep the mandatory SDK integration, make no ad calls and leave `isAdService` off (do not enable
-it).
+it). For an already-published update, keep the existing `isAdService` value and ad behavior; do not
+change them unless the user explicitly asks.
 
 Setup, verified response shapes, status codes and the open questions for the platform:
 [docs/publish-mcp.md](docs/publish-mcp.md).
@@ -394,7 +407,8 @@ Agent-facing procedure: [.agents/skills/jogos-publish/SKILL.md](.agents/skills/j
 ## Platform requirements (summary)
 
 - **Every game must integrate the Jogos SDK** — ads are optional but must be confirmed by the user
-  (never guessed): `isAdService` is enabled only when ads were confirmed, never assumed
+  for new integrations (never guessed): `isAdService` is enabled only when ads were confirmed, never
+  assumed; an already-published update keeps its existing settings
 - Ads may only be requested through the Jogos SDK; **any third-party ad SDK is forbidden**
 - Interstitial only on level transitions/player death/map loading; never on button clicks or during combat
 - Every game must call `init` and complete `loadingStart` → `loadingEnd`; a free game without ads still

@@ -7,6 +7,8 @@ Walk through every item before submitting. Each row states how to test and the e
 > the user** (never guessed): `isAdService` follows that initial ads confirmation — enabled only when ads are
 > confirmed, not needed otherwise. Ad checks in sections 3–4 apply only
 > if ads were confirmed enabled.
+> **Already-published game (updates only):** skip the ads confirmation and keep the existing
+> settings/ad behavior; ad checks apply if the game already serves ads.
 
 ## 1. Loading lifecycle
 

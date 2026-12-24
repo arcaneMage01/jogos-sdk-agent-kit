@@ -7,6 +7,8 @@ using its material must follow these rules.
 
 1. **Confirm with the user whether the game serves ads — never guess.** SDK integration itself is
    mandatory for every published game (see constraints). Ask before changing code and before listing.
+   **Exception:** for an already-published game that is only being integrated or updated, skip the
+   setup questions and keep existing settings unless the user explicitly asks (see Hard constraints).
 2. Read `.agents/skills/jogos-sdk-core/SKILL.md` (contract, lifecycle, ads/save/banner rules).
 3. Then read the engine-specific skill:
    - Vanilla H5 / Phaser / Construct → `jogos-h5-integration`
@@ -23,12 +25,19 @@ using its material must follow these rules.
   optional.** Every published game must integrate the Jogos SDK and complete `init` → `loadingStart` →
   `loadingEnd`, including a free game that serves no ads. Never skip or condition SDK loading/lifecycle
   on ad serving.
-- **The ads decision must come from the user — never guess.** Ask before changing code and again before
+- **The ads decision must come from the user — never guess (new integrations).** Ask before changing code and again before
   `save_game_settings`; `isAdService` is linked to that initial ads confirmation — ads confirmed: it must be
   enabled (`true`); ads declined: it does not need to be enabled. Call ad APIs only when ads are
   enabled. "No ads" never means "no SDK".
-- **Confirm user-owned values before external side effects.** Ask for `isAiGame`, the ads decision and
-  the target game/build before `create_game`, uploads, `save_game_settings` and `publish_game`. Follow
+- **Already-published games (updates only):** when the user is only integrating the SDK into, or
+  updating, a game that is already published, skip the setup confirmations (ads, `isAiGame`, ...) and
+  do **not** change any existing platform settings (`save_game_settings`, `isAdService`, ...) unless
+  the user explicitly asks. Keep the game's current settings and ad behavior; the mandatory SDK
+  integration and `init` → `loadingStart` → `loadingEnd` lifecycle still apply.
+- **Confirm user-owned values before external side effects (new games or explicit changes).** Ask for
+  `isAiGame`, the ads decision and the target game/build before `create_game`, uploads,
+  `save_game_settings` and `publish_game`. For an already-published update, reuse the existing settings
+  and target; do not re-ask or change settings unless the user explicitly requests it. Follow
   `.agents/skills/jogos-publish/SKILL.md`: check the name first, never invent `gameFileUrl` /
   `coverImage` or put file bytes into tool arguments, and never submit while a version is in review.
 - **Do not invent APIs.** `.agents/skills/jogos-sdk-core/references/api.md` is the source of truth;

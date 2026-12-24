@@ -32,6 +32,11 @@ initial ads confirmation: ads confirmed ⇒ it MUST be enabled (`true`); ads dec
 enabled. "No ads" only means no ad API calls, never skipping the SDK or `init` → `loadingStart` →
 `loadingEnd`.
 
+**Exception — already-published game updates:** when the user is only integrating or updating an
+already-published game, skip the ads/`isAiGame` questions and do **not** change existing settings
+(`save_game_settings`, `isAdService`, ...) unless the user explicitly asks. Reuse the existing game
+settings and target; keep the current settings and ad behavior.
+
 Other optional modules do not need to be confirmed with the user one by one — most games leave them
 disabled. Do not enable an optional module unless the game actually needs it: enable the
 user-module option only when the game uses the item shop, friend relationships, or has its own game
@@ -154,7 +159,8 @@ Tickets are one-time and short-lived: request a new one instead of retrying an e
 - Platform / engine / version are **not** here — they belong to `save_game_settings` (step 2).
 - **`isAiGame` is developer-set (`1` = AI game).** It is purely a game type marker for platform
   categorization and carries no other behavior. Ask the user which value to pass instead of copying
-  the example.
+  the example. This applies to new games (`create_game`); an already-published update keeps its
+  existing settings.
 
 ## 5. Save the settings (step 2)
 
@@ -171,7 +177,8 @@ Tickets are one-time and short-lived: request a new one instead of retrying an e
 - `isAdService`: MUST follow the initial ads confirmation (ask together with `isAiGame`; never copy
   from the example or guess). Ads confirmed ⇒ it MUST be enabled (`true`); ads declined ⇒ it does not
   need to be enabled. SDK integration and lifecycle are mandatory either way; without ads the game is
-  published as usual by MCP, makes no ad calls and earns nothing.
+  published as usual by MCP, makes no ad calls and earns nothing. For an already-published update,
+  keep the existing value; do not change it unless the user explicitly asks.
 - **Optional modules are off by default; only `isAdService` needs a user confirmation.** Do not ask
   the user to confirm the other optional modules one by one. Enable the user-module option only when
   the game actually uses the item shop, friend relationships or has its own game server; enabling it
@@ -263,7 +270,8 @@ Do not poll in a tight loop; review is asynchronous.
   and before `save_game_settings`; `isAdService` is linked to that initial ads confirmation — ads confirmed ⇒
   must be enabled (`true`); ads declined ⇒ does not need to be enabled. SDK integration and the
   `init` → `loadingStart` → `loadingEnd` lifecycle are mandatory for every game whether or not ads are
-  enabled; "no ads" never means "no SDK".
+  enabled; "no ads" never means "no SDK". For an already-published update only, skip the confirmation
+  and keep the existing settings/ad behavior unless the user explicitly asks.
 - **Never cover or upload anything before `check_game_name` returns `available: true`.** A duplicate
   name is rejected only at `create_game`, after the assets are already uploaded.
 - **Never call `publish_game` while the version is in review.** Read `get_publish_status` first;
@@ -276,7 +284,9 @@ Do not poll in a tight loop; review is asynchronous.
   one you read.
 - **Do not submit while `gameFileUrl == "uploading"`.**
 - **Publishing is an external side effect.** Confirm the game and the target build with the user before
-  `create_game`, every upload, `save_game_settings`, `save_version` and especially `publish_game`.
+  `create_game`, every upload, `save_game_settings`, `save_version` and especially `publish_game`. For
+  an already-published update, reuse the existing game/settings and do not change settings unless the
+  user explicitly asks.
 - **Leave optional `save_game_settings` modules off by default; only `isAdService` is user-confirmed.**
   Never enable a module by guessing: the user-module option applies only when the game actually uses
   the item shop, friend relationships or a game-owned server, and enabling it requires integrating the
