@@ -268,6 +268,7 @@ flowchart TD
 - 不确定 token 属于哪个开发者账号时，先调 `whoami` / `get_user_info`。
 - `check_game_name` 要在**任何**封面、视频、游戏包上传之前跑；`create_game` 提交时还会再校验一次。
 - `isAiGame`（建游戏）和广告接入决定（联动第二步的 `isAdService`）必须问用户，别照抄示例；已上线更新复用现有设置，跳过询问，除非用户明确要求修改。
+- 如果无法明确用户是创建新游戏还是更新已有游戏（例如只提供了压缩包或工程目录），禁止自行猜测，先询问用户。
 - 已提交过的游戏迭代：提审前先 `get_publish_status`；审核中（`versionStatus = 0`、`pendingReview: true`）
   绝不能再提交一次——仍可撤回就去后台撤回，不可撤回就等官方通过或驳回。
 - `publish_game` 只进审核，是否上架由平台决定。

@@ -278,6 +278,8 @@ Stage references: integration → [docs/main-flow.md](docs/main-flow.md) · gate
 - Confirm `isAiGame` (create) and the ads decision (which drives `isAdService` in settings) with the
   user; never copy them from the example. For an already-published update, reuse the existing
   settings and skip the confirmation unless the user explicitly asks to change them.
+- If it is unclear whether the user wants a new game or an update to an existing game (for example,
+  they only provide a zip or a project directory), do not guess — ask the user first.
 - Resubmitting a new version: read `get_publish_status` first. A version in review
   (`versionStatus = 0`, `pendingReview: true`) must never be submitted again — withdraw it in the console
   when it is still withdrawable, otherwise wait for approval or rejection.

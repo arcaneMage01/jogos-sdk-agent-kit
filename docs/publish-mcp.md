@@ -16,6 +16,9 @@ The SDK kit gets a game **running** on the platform SDK. This document covers th
 > ⇒ it must be enabled (`true`); ads declined ⇒ it does not need to be enabled.
 > **Already-published game (updates only):** skip those setup confirmations and keep the existing
 > settings (`save_game_settings`, `isAdService`, ...) unless the user explicitly asks to change them.
+> **Do not guess create vs update:** if it is unclear whether the user wants a new game or an update
+> (for example, they only provide a zip or a project directory), ask the user first; the answer decides
+> whether `create_game` / `save_game_settings` apply or existing settings must stay untouched.
 
 The MCP server wraps the developer console workflow end to end:
 create a draft → upload build + covers → pass the self-test gate → submit for review.

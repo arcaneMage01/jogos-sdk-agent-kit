@@ -34,6 +34,10 @@ using its material must follow these rules.
   do **not** change any existing platform settings (`save_game_settings`, `isAdService`, ...) unless
   the user explicitly asks. Keep the game's current settings and ad behavior; the mandatory SDK
   integration and `init` → `loadingStart` → `loadingEnd` lifecycle still apply.
+- **Do not guess create vs update.** If it is unclear whether the user is creating a new game or
+  updating an existing game (for example, the user only provides a zip or a project directory), do
+  **not** guess — ask the user first; this decides whether the setup confirmations apply and whether
+  existing settings must be kept.
 - **Confirm user-owned values before external side effects (new games or explicit changes).** Ask for
   `isAiGame`, the ads decision and the target game/build before `create_game`, uploads,
   `save_game_settings` and `publish_game`. For an already-published update, reuse the existing settings

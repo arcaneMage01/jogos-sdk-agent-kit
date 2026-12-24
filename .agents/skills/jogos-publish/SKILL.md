@@ -37,6 +37,11 @@ already-published game, skip the ads/`isAiGame` questions and do **not** change 
 (`save_game_settings`, `isAdService`, ...) unless the user explicitly asks. Reuse the existing game
 settings and target; keep the current settings and ad behavior.
 
+**Do not guess create vs update:** if it is unclear whether the user wants a new game or an update to
+an existing game (for example, they only provide a zip or a project directory), ask the user first;
+the answer decides whether `create_game` / `save_game_settings` apply or existing settings must stay
+untouched.
+
 Other optional modules do not need to be confirmed with the user one by one — most games leave them
 disabled. Do not enable an optional module unless the game actually needs it: enable the
 user-module option only when the game uses the item shop, friend relationships, or has its own game
