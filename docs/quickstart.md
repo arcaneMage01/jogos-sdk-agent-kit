@@ -145,6 +145,11 @@ Full project: [`examples/cocos-demo/`](../examples/cocos-demo/) (Cocos Creator 3
 
 ## D. Unity WebGL
 
+> Recommended alongside the SDK: copy `examples/unity-demo/Assets/JogosOptimizer` into your project's
+> `Assets/JogosOptimizer` to enable **`Tools -> WebGL Optimizer`** (ASTC 8×8 texture compression, Brotli/hash
+> checks, optional audio optimization). Guide: [`webgl-optimizer.md`](webgl-optimizer.md)
+> ([简体中文](webgl-optimizer.zh-CN.md)). Pure Editor tool — never ships in the WebGL build.
+
 0. Build a clean WebGL player of the project first and fix any existing compile/link/template errors; only then integrate the SDK.
 1. Open [`examples/unity-demo/`](../examples/unity-demo/) (Unity 2021.3) and press Play
 2. Integration code lives in `Assets/Demo/IAA/Scripts/`:

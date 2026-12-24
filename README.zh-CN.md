@@ -54,6 +54,7 @@
 │   ├── requirements.md            # Platform requirements + ad rules + bundle limits
 │   ├── acceptance.md              # Pre-submission acceptance checklist
 │   ├── publish-mcp.md             # Store publishing through the Jogos MCP server
+│   ├── webgl-optimizer.md         # Unity WebGL Optimizer guide (ASTC 8x8 / global settings / audio) — English + 中文
 │   └── ChangeLogs/                # Dated change log, one file per day (YYYY-MM-DD.md)
 └── tools/
     ├── serve.py                   # Local static server (no-store, Content-Encoding for .br/.gz WebGL builds)
