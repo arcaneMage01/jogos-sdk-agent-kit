@@ -38,7 +38,8 @@ structure **an agent can execute directly**:
 │   ├── jogos-h5-integration/      # Vanilla H5 / Canvas / Phaser / Construct
 │   ├── jogos-cocos-integration/   # Cocos Creator 2.x / 3.x
 │   ├── jogos-threejs-integration/ # three.js / PlayCanvas and other WebGL engines
-│   └── jogos-publish/             # Store publishing through the Jogos MCP server
+│   ├── jogos-publish/             # Store publishing through the Jogos MCP server
+│   └── jogos-cover-art/           # Store cover / key visual generation (1920x1080 + 800x800)
 ├── shared/
 │   ├── jogos-boot.js              # Page-first SDK boot (download in head, init+loadingStart on DOMContentLoaded)
 │   ├── jogos-bridge.js            # Engine-agnostic layer (reuses jogos-boot; shared by H5/three.js examples)
@@ -59,6 +60,7 @@ structure **an agent can execute directly**:
 │   └── ChangeLogs/                # Dated change log, one file per day (YYYY-MM-DD.md)
 └── tools/
     ├── serve.py                   # Local static server (no-store, Content-Encoding for .br/.gz WebGL builds)
+    ├── compress_covers.py         # Cover compression for upload (JPG/JPEG or PNG, <= 2 MB, TinyPNG-style)
     ├── verify_integration.py      # Static scan of build output (Unity: project source too) for integration points
     ├── jogos_observer.js          # Injected runtime observer (init / storage / pause hooks)
     ├── jogos_test.py              # Playwright runtime test for the three gate checks
@@ -188,6 +190,13 @@ Then integrate the Jogos SDK into the current game following .agents/skills/jogo
 - save with a stable localStorage key; do not call synchronizeToCloud frequently
 - run python tools/verify_integration.py <build-dir> when done
 ```
+
+For store cover art, read
+[.agents/skills/jogos-cover-art/SKILL.md](.agents/skills/jogos-cover-art/SKILL.md) — landscape
+1920×1080 and square 800×800 are required; portrait 1080×1920 is optional. **JPG/JPEG** is recommended
+for covers; compress outputs with
+`python tools/compress_covers.py <files-or-dir> -o <out-dir>` (Pillow; optional
+`pip install imagequant` for TinyPNG-grade PNG compression).
 
 ---
 
