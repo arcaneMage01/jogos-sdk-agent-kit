@@ -74,7 +74,7 @@ OAuth discovery works as-is.
 |---|---|---|
 | `get_guidelines` | games:read | Platform rules for creation/publishing (the only built-in prose) |
 | `list_catalog` | games:read | Category / gameplay / graphics / art / tag IDs |
-| `whoami` / `get_user_info` | games:read | Which developer account the token belongs to (`userId`, `account`) |
+| `whoami` / `get_user_info` | games:read | Which developer account the token belongs to (`userId`, `account`); `userId` is the `tid` in the online QA link |
 | `check_game_name` | games:read | **Run before anything else**: is the English game name still available |
 | `list_games` | games:read | List games of the signed-in developer (`page`, `size`, `gameName`) |
 | `get_game` | games:read | Latest version summary of one game |
@@ -139,6 +139,7 @@ check and do not guess.
 ```text
 confirm ads with the user (new games) → never guess; isAdService linked (true if ads, not enabled if no ads); SDK integration mandatory
 get_guidelines            → read the rules once
+whoami / get_user_info    → tid (userId) for the online QA link
 list_catalog              → resolve the five ID fields
 check_game_name           → must be available before any upload or draft
 upload_cover              → landscape 1920x1080 + square 800x800 → coverImage string
@@ -147,8 +148,8 @@ create_game               → step 1 draft (free, no review); isAiGame is develo
 save_game_settings        → step 2 platform / engine / version / progress
 upload_game_package       → chunked upload: partUrl × N → completeUrl
 get_game                  → wait until gameFileUrl is a real path and errorCode = 548
-get_publish_status        → qa.checks must all pass
-publish_game              → submit for review
+get_publish_status        → qa.checks must all pass; if not, stop and output the online QA card (docs/online-qa.md)
+publish_game              → submit for review (only after the manual online QA is submitted)
 get_publish_status        → poll until approved / rejected
 ```
 
@@ -343,6 +344,73 @@ Key-pad configuration is **not** a submission condition. Over MCP the version wr
 `save_game_settings` is `V1.0.0`. The version number is bumped in the developer console when the game
 is submitted, so do not try to pass a higher version through MCP.
 
+### 4.1 Online QA is manual — hand off the info card (required)
+
+The self-test gate is a **manual browser step** (online QA in the developer portal); the MCP server
+cannot perform it. As soon as `qa.checks` has a missing item — or `publish_game` answers
+`GAME_VERSION_QA_ERROR` — the agent **must stop and output the hand-off info card** with the direct
+QA link, then wait for the developer to finish. Do not retry `publish_game` and do not report the
+submission as complete.
+
+Link template:
+
+```text
+https://developer.jogos.com/qa?gid={gid}&version=V1.0.0&project=reserveProject&tid={tid}
+```
+
+- `gid` = game ID: `gameId` from `get_game(gameId)` / `list_games(...)` / the `create_game` response.
+- `tid` = developer account ID: `userId` from `whoami` / `get_user_info`.
+- `version` = `V1.0.0` for the MCP first submission (use the version under QA for a later version).
+- `project` = `reserveProject` (Reserve Version Game Project) — keep it.
+- The link opens the developer portal, so the browser must be signed in to the Jogos developer
+  account that owns the game; an already signed-in session with an unexpired cookie opens directly,
+  otherwise the portal asks for login first.
+
+Info card template (fill the placeholders; localize the prose for the user's language, keep UI labels
+and the URL):
+
+```markdown
+> ### Final step — clear online QA before review
+>
+> The MCP publish flow has done everything it can. The **last gate is manual online QA** in the
+> Jogos Developer Portal; MCP cannot pass it for you.
+>
+> - **Game:** {gameName}
+> - **gid** (gameId): `{gid}`
+> - **tid** (developer userId): `{tid}`
+> - **Version:** `V1.0.0`
+> - **Project:** `reserveProject`
+>
+> **Open online QA:** https://developer.jogos.com/qa?gid={gid}&version=V1.0.0&project=reserveProject&tid={tid}
+>
+> **Login required:** open the link while signed in to your Jogos developer account (an existing,
+> unexpired portal session cookie also works).
+>
+> 1. Open the link and click **Preview with QATool**.
+> 2. **Tools → Options**: set Screen Orientation and the compatible aspect ratios, then click **Save**.
+> 3. **Tools → Side columns**: run the game and complete every `*` requirement, then click **Save**.
+> 4. Click **Submit** in the QA tool.
+> 5. Reply here when done — I will re-check `get_publish_status` and submit the version for review.
+>
+> Step-by-step guide: docs/online-qa.md (Jogos SDK Agent Kit).
+```
+
+The developer's manual (first submission, with screenshots): [`docs/online-qa.md`](online-qa.md) ·
+[Chinese](online-qa.zh-CN.md) · agent skill:
+[`jogos-online-qa`](../.agents/skills/jogos-online-qa/SKILL.md). Summary of what they do there:
+
+1. Open the link → **Preview with QATool**.
+2. **Tools → Options** (required): Screen Orientation, compatible aspect ratios, the automatic
+   interstitial checkbox only when the game really uses it → **Save**.
+3. **Tools → Side columns** (required): run the game and pass every `*` item (game loads / displays /
+   language + SDK init, gameplay start/stop events, ad service requests) → **Save**.
+4. **Submit** in the QA tool.
+5. Back in MCP: `get_publish_status(gameId)` must show every `qa.checks[].passed: true`, then
+   `publish_game`.
+
+Official docs: [QA Quality Check Tutorial](https://docs.jogos.com/guide/qa_introduction.html) ·
+[Game Publishing Process](https://docs.jogos.com/guide/game-publishing-process.html).
+
 ---
 
 ## 5. Status codes
@@ -479,7 +547,7 @@ Things to be careful about when writing client code:
 | Symptom | Cause | Fix |
 |---|---|---|
 | Tools not listed yet right after authorizing | The MCP session is still starting | Wait for the connection to settle, then retry |
-| `GAME_VERSION_QA_ERROR` on `publish_game` | Self-test gate not satisfied | Read `qa.checks` / `qa.missing` and finish those console steps |
+| `GAME_VERSION_QA_ERROR` on `publish_game` | Self-test gate (manual online QA) not satisfied | Stop; read `qa.checks` / `qa.missing`, output the online QA info card from [`online-qa.md`](online-qa.md) with the direct QA link, and finish those console steps |
 | `get_game().gameFileUrl == "uploading"` | Archive still being processed | Poll; do not call `save_version` or `publish_game` yet |
 | Upload URL rejected / expired | Tickets are one-time and short-lived | Request a new ticket |
 | `401` with a token present | Token expired | Re-authorize or refresh the token |

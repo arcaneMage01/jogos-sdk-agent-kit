@@ -38,6 +38,7 @@
 │   ├── jogos-cocos-integration/   # Cocos Creator 2.x / 3.x
 │   ├── jogos-threejs-integration/ # three.js / PlayCanvas and other WebGL engines
 │   ├── jogos-publish/             # Store publishing through the Jogos MCP server
+│   ├── jogos-online-qa/           # Manual online QA (QATool) gate: hand-off card + steps
 │   └── jogos-cover-art/           # Store cover / key visual generation (1920x1080 + 800x800)
 ├── shared/
 │   ├── jogos-boot.js              # Page-first SDK boot (download in head, init+loadingStart on DOMContentLoaded)
@@ -55,6 +56,7 @@
 │   ├── requirements.md            # Platform requirements + ad rules + bundle limits
 │   ├── acceptance.md              # Pre-submission acceptance checklist
 │   ├── publish-mcp.md             # Store publishing through the Jogos MCP server
+│   ├── online-qa.md               # First-submission online QA manual (QATool) + agent hand-off card — English + 中文
 │   ├── webgl-optimizer.md         # Unity WebGL Optimizer guide (ASTC 8x8 / global settings / audio) — English + 中文
 │   └── ChangeLogs/                # Dated change log, one file per day (YYYY-MM-DD.md)
 └── tools/
@@ -244,7 +246,7 @@ flowchart TD
     WD --> QA
     INREV -->|"是，且不可撤回"| WAIT["等官方审核通过/驳回<br/>不要重复提交"]
     WAIT --> RV
-    QA -->|"否"| CS["后台自测页保存<br/>SAVE_OPTION + SAVE_SDK（接广告时）/ demo 两项"]
+    QA -->|"否"| CS["后台手动在线 QA<br/>Preview with QATool → Options 保存 → Side columns 保存 → Submit<br/>agent 输出 QA 信息卡 + 链接"]
     CS --> QA
     QA -->|"是"| PG["publish_game<br/>只提交审核，不会直接上线"]
     PG --> RV{"审核结果"}
@@ -261,12 +263,14 @@ flowchart TD
 | 两道关卡 | 通过 / 失败 | 非零退出即停；每个 FAIL 都要解释清楚再继续 |
 | `check_game_name` | 可用 / 重名 | 重名就停下、什么都不传，先换名——重名只会在后面的 `create_game` 才被拒 |
 | 已在审核中（`versionStatus = 0`） | 可撤回 / 不可撤回 | 可撤回：先撤回再提审（MCP 暂无撤回接口，先用后台撤回，再轮询到 `versionStatus` 离开 `0`）；不可撤回：只能等官方通过或驳回，绝不重复提交 |
-| `qa.checks` | 通过 / 缺项 | 缺项是后台操作（`SAVE_OPTION`、`SAVE_SDK`、demo 两项），否则 `publish_game` 返回 `GAME_VERSION_QA_ERROR` |
+| `qa.checks` | 通过 / 缺项 | 缺项需要在后台手动完成在线 QA（`Preview with QATool` → Options **Save** → Side columns **Save** → **Submit**；`SAVE_OPTION`、`SAVE_SDK`、demo 两项）。agent 必须按 [docs/online-qa.zh-CN.md](docs/online-qa.zh-CN.md) 输出交接信息卡 + QA 链接；在此之前 `publish_game` 返回 `GAME_VERSION_QA_ERROR` |
 | 审核 | 通过 / 驳回 | 驳回读 `refuseMessage`，修完重传新版本再提审 |
 
 各阶段细节：接入 → [docs/main-flow.md](docs/main-flow.md)；关卡 → [docs/acceptance.md](docs/acceptance.md)；
 发布 → [docs/publish-mcp.md](docs/publish-mcp.md) 与
-[.agents/skills/jogos-publish/SKILL.md](.agents/skills/jogos-publish/SKILL.md)。
+[.agents/skills/jogos-publish/SKILL.md](.agents/skills/jogos-publish/SKILL.md)；在线 QA →
+[docs/online-qa.zh-CN.md](docs/online-qa.zh-CN.md) 与
+[.agents/skills/jogos-online-qa/SKILL.md](.agents/skills/jogos-online-qa/SKILL.md)。
 
 ### 几条容易踩的说明
 
@@ -283,6 +287,11 @@ flowchart TD
 - 已提交过的游戏迭代：提审前先 `get_publish_status`；审核中（`versionStatus = 0`、`pendingReview: true`）
   绝不能再提交一次——仍可撤回就去后台撤回，不可撤回就等官方通过或驳回。
 - `publish_game` 只进审核，是否上架由平台决定。
+- **在线 QA 是最后一道手动关卡**：MCP 最后一步处理完（`get_publish_status` / `publish_game` 返回
+  `GAME_VERSION_QA_ERROR`）后，agent 必须输出交接信息卡与链接
+  `https://developer.jogos.com/qa?gid={gid}&version=V1.0.0&project=reserveProject&tid={tid}`——`gid`
+  = MCP `gameId`，`tid` = `whoami` / `get_user_info` 的 `userId`（禁止猜测）。操作手册：
+  [docs/online-qa.zh-CN.md](docs/online-qa.zh-CN.md)。
 
 ---
 
@@ -382,8 +391,11 @@ get_guidelines → list_catalog → check_game_name → upload_cover → create_
   重名只会在后面的 `create_game` 才被拒，那时物料已经白传了
 - 上传是**两步票据**：工具返回一次性 URL，文件字节 POST 到该 URL，绝不要把字节放进工具参数
 - `publish_game` 仅提交审核，不会直接发布
-- 提审会被后台自测拦截（`qa.checks`）：`SAVE_OPTION`、接入广告时的 `SAVE_SDK`，买断制游戏还需
-  demo 两项；缺失项会以 `GAME_VERSION_QA_ERROR` 返回
+- 提审会被后台**手动在线 QA** 拦截（`qa.checks`）：`SAVE_OPTION`（Options 已保存）、接入广告时的
+  `SAVE_SDK`（Side columns SDK 检测），买断制游戏还需 demo 两项；缺项时（或 `publish_game` 返回
+  `GAME_VERSION_QA_ERROR`），agent 必须输出交接信息卡 + 链接
+  `https://developer.jogos.com/qa?gid={gid}&version=V1.0.0&project=reserveProject&tid={tid}`——
+  手册：[docs/online-qa.zh-CN.md](docs/online-qa.zh-CN.md)
 - `create_game` 的 `isAiGame` 由开发者自行设置（`1` = AI 游戏）：纯粹是游戏类型标记，便于平台归类，无其他行为
 - **`save_game_settings` 的可选模块默认关闭**：在 `save_game_settings` 里只有广告决策需要向用户确认，
   其余可选模块不需要逐项询问；用户模块选项仅当游戏确实使用道具商城、好友关系，或游戏有自己服务端时
@@ -397,6 +409,7 @@ get_guidelines → list_catalog → check_game_name → upload_cover → create_
 安装配置、已验证的响应结构、状态码，以及留给平台的待确认问题：
 [docs/publish-mcp.md](docs/publish-mcp.md)。
 面向 agent 的流程：[.agents/skills/jogos-publish/SKILL.md](.agents/skills/jogos-publish/SKILL.md)；
+在线 QA：[.agents/skills/jogos-online-qa/SKILL.md](.agents/skills/jogos-online-qa/SKILL.md)；
 封面素材：[.agents/skills/jogos-cover-art/SKILL.md](.agents/skills/jogos-cover-art/SKILL.md)。
 
 ---

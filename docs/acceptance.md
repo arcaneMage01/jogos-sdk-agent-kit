@@ -126,6 +126,8 @@ Everything must be `[PASS]`; `[WARN]` items need manual review.
 ## 10. Submission form
 
 - [ ] "How the game saves progress" selects **use the JogosSDK data module**
+- [ ] Manual online QA is submitted for this version (`get_publish_status().qa.checks` all pass; see
+      [online-qa.md](online-qa.md))
 - [ ] Leaderboard names/fields match the console configuration
 - [ ] Achievement names match the console configuration
 - [ ] Buy-out: trial/full version numbers match

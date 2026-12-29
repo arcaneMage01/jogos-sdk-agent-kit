@@ -1,6 +1,6 @@
 ---
 name: jogos-publish
-description: Publish a finished build to the Jogos store through the Jogos MCP server - create a draft, upload the zip and covers, clear the self-test gate, submit for review and read status. Use when the task mentions publishing/uploading/submitting a game to Jogos, creating a game entry, setting category/art/tags, uploading a package or cover, GAME_VERSION_QA_ERROR, or connecting the https://www.jogos.com/api/mcp endpoint. In-game SDK integration is covered by jogos-sdk-core.
+description: Publish a finished build to the Jogos store through the Jogos MCP server - create a draft, upload the zip and covers, clear the self-test gate, submit for review and read status. Use when the task mentions publishing/uploading/submitting a game to Jogos, creating a game entry, setting category/art/tags, uploading a package or cover, GAME_VERSION_QA_ERROR, online QA / QATool hand-off, or connecting the https://www.jogos.com/api/mcp endpoint. In-game SDK integration is covered by jogos-sdk-core.
 ---
 
 # Publish a game through the Jogos MCP server
@@ -229,6 +229,23 @@ get_publish_status(gameId).qa
 Read `qa.checks` as the authority; report the missing codes to the user and do not try to satisfy
 them from the MCP side (`qa.checks[].how` tells the user exactly what to do).
 
+**The final QA gate is manual in the browser — hand it off with the info card (required).** As soon
+as `qa.checks` has a missing item — or `publish_game` answers `GAME_VERSION_QA_ERROR` — stop and
+output the online-QA hand-off info card from [`jogos-online-qa`](../jogos-online-qa/SKILL.md) with
+the direct link:
+
+```text
+https://developer.jogos.com/qa?gid={gid}&version=V1.0.0&project=reserveProject&tid={tid}
+```
+
+- `gid` = `gameId` from `get_game` / `list_games` / `create_game`; `tid` = `userId` from `whoami` /
+  `get_user_info`. Never guess either value.
+- The card tells the developer to click **Preview with QATool**, configure and save **Options**,
+  complete and save **Side columns**, then click **Submit**.
+- Full walkthrough with screenshots: [`docs/online-qa.md`](../../../docs/online-qa.md).
+- Do not call `publish_game` again until the developer replies that QA is submitted; then re-read
+  `get_publish_status` and continue §8.
+
 ## 8. Submit
 
 Before submitting, read the current state — this matters most for a game that was submitted before:
@@ -239,7 +256,7 @@ get_publish_status(gameId) → versionStatus, pendingReview, refuseMessage, qa
 
 | `versionStatus` | State | Action |
 |---|---|---|
-| `-1` | draft | submit (§7 must pass) |
+| `-1` | draft | submit (§7 must pass; manual online QA card already handed off) |
 | `0` / `pendingReview: true` | in review | **stop**: never submit twice |
 | `1` | approved | submit the new version after §7 |
 | `2` | rejected | read `refuseMessage`, fix, then submit |
@@ -255,8 +272,9 @@ No field reports withdrawability, so treat "unknown" as "not withdrawable".
 ```
 
 `publish_game` moves the version to **pending review** (`versionStatus = 0`); it never publishes
-directly. `GAME_VERSION_QA_ERROR` means the gate in §7 is not satisfied — report `qa.missing` and stop.
-The version number is bumped later in the developer console, not here.
+directly. `GAME_VERSION_QA_ERROR` means the gate in §7 is not satisfied — output the online-QA
+hand-off card from §7 with the missing items and stop. The version number is bumped later in the
+developer console, not here.
 
 ## 9. Verify and report
 
@@ -289,6 +307,11 @@ Do not poll in a tight loop; review is asynchronous.
 - **Do not invent `gameFileUrl` or `coverImage`.** Both must come from an upload.
 - **Do not push file bytes into tool arguments.** Use the ticket URL returned by the upload tools.
 - **Do not retry `publish_game` on `GAME_VERSION_QA_ERROR`.** The fix is the console self-test.
+- **Never stop silently at the online QA gate.** When `qa.checks` is missing or `publish_game` returns
+  `GAME_VERSION_QA_ERROR`, output the hand-off info card + direct link
+  `https://developer.jogos.com/qa?gid={gid}&version=V1.0.0&project=reserveProject&tid={tid}`
+  (`gid` = game `gameId`; `tid` = `userId` from `whoami` / `get_user_info`; never guess). Steps:
+  [`docs/online-qa.md`](../../../docs/online-qa.md), skill [`jogos-online-qa`](../jogos-online-qa/SKILL.md).
 - **Do not mix `get_game` and `list_games` status fields.** They disagree for the same game; say which
   one you read.
 - **Do not submit while `gameFileUrl == "uploading"`.**

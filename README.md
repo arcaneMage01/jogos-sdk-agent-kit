@@ -39,6 +39,7 @@ structure **an agent can execute directly**:
 │   ├── jogos-cocos-integration/   # Cocos Creator 2.x / 3.x
 │   ├── jogos-threejs-integration/ # three.js / PlayCanvas and other WebGL engines
 │   ├── jogos-publish/             # Store publishing through the Jogos MCP server
+│   ├── jogos-online-qa/           # Manual online QA (QATool) gate: hand-off card + steps
 │   └── jogos-cover-art/           # Store cover / key visual generation (1920x1080 + 800x800)
 ├── shared/
 │   ├── jogos-boot.js              # Page-first SDK boot (download in head, init+loadingStart on DOMContentLoaded)
@@ -56,6 +57,7 @@ structure **an agent can execute directly**:
 │   ├── requirements.md            # Platform requirements + ad rules + bundle limits
 │   ├── acceptance.md              # Pre-submission acceptance checklist
 │   ├── publish-mcp.md             # Store publishing through the Jogos MCP server
+│   ├── online-qa.md               # First-submission online QA manual (QATool) + agent hand-off card — English + 中文
 │   ├── webgl-optimizer.md         # Unity WebGL Optimizer guide (ASTC 8x8 / global settings / audio) — English + 中文
 │   └── ChangeLogs/                # Dated change log, one file per day (YYYY-MM-DD.md)
 └── tools/
@@ -251,7 +253,7 @@ flowchart TD
     WD --> QA
     INREV -->|"yes, not withdrawable"| WAIT["Wait for approval or rejection<br/>do not submit again"]
     WAIT --> RV
-    QA -->|"no"| CS["Console self-test page<br/>SAVE_OPTION + SAVE_SDK (ads enabled) / demo pair"]
+    QA -->|"no"| CS["Manual online QA in the console<br/>Preview with QATool → Options Save → Side columns Save → Submit<br/>agent hands off the QA info card + link"]
     CS --> QA
     QA -->|"yes"| PG["publish_game<br/>submits for review only"]
     PG --> RV{"Review result"}
@@ -268,12 +270,14 @@ The branches, and what to do at each one:
 | Gates | PASS / FAIL | Non-zero exit means stop; explain every FAIL before continuing |
 | `check_game_name` | `available` / `DUPLICATE` | Duplicate: stop, upload nothing, get another name — a duplicate is only rejected later at `create_game` |
 | Already in review (`versionStatus = 0`) | withdrawable / not | Withdrawable: withdraw first (no MCP withdraw tool yet — console, then poll until `versionStatus` leaves `0`); not withdrawable: wait for approval or rejection, never submit twice |
-| `qa.checks` | pass / missing | Missing items are console work (`SAVE_OPTION`, `SAVE_SDK`, demo pair); `publish_game` answers `GAME_VERSION_QA_ERROR` |
+| `qa.checks` | pass / missing | Missing items are manual console work (online QA: `Preview with QATool` → Options **Save** → Side columns **Save** → **Submit**; `SAVE_OPTION`, `SAVE_SDK`, demo pair). The agent must output the hand-off info card + QA link from [docs/online-qa.md](docs/online-qa.md); `publish_game` answers `GAME_VERSION_QA_ERROR` until it passes |
 | Review | approved / rejected | Rejected: read `refuseMessage`, fix, upload a new version and resubmit |
 
 Stage references: integration → [docs/main-flow.md](docs/main-flow.md) · gates →
 [docs/acceptance.md](docs/acceptance.md) · publish → [docs/publish-mcp.md](docs/publish-mcp.md) and
-[.agents/skills/jogos-publish/SKILL.md](.agents/skills/jogos-publish/SKILL.md).
+[.agents/skills/jogos-publish/SKILL.md](.agents/skills/jogos-publish/SKILL.md) · online QA →
+[docs/online-qa.md](docs/online-qa.md) and
+[.agents/skills/jogos-online-qa/SKILL.md](.agents/skills/jogos-online-qa/SKILL.md).
 
 ### Notes that keep the flow honest
 
@@ -296,6 +300,11 @@ Stage references: integration → [docs/main-flow.md](docs/main-flow.md) · gate
   (`versionStatus = 0`, `pendingReview: true`) must never be submitted again — withdraw it in the console
   when it is still withdrawable, otherwise wait for approval or rejection.
 - `publish_game` only enters review. Going live is the platform's decision.
+- **Online QA is the manual last gate**: after the last MCP step (`get_publish_status` / a
+  `publish_game` `GAME_VERSION_QA_ERROR`), the agent must hand off the info card and link
+  `https://developer.jogos.com/qa?gid={gid}&version=V1.0.0&project=reserveProject&tid={tid}` — `gid`
+  = MCP `gameId`, `tid` = `whoami` / `get_user_info` `userId` (never guess). Developer walkthrough:
+  [docs/online-qa.md](docs/online-qa.md).
 
 ---
 
@@ -404,8 +413,12 @@ Seven things to know before you start:
 - uploads are **two-step tickets**: the tools return a one-time URL and the bytes are POSTed there,
   never passed as tool arguments
 - `publish_game` submits for review only; it never publishes directly
-- submission is gated by the console self-test (`qa.checks`): `SAVE_OPTION`, `SAVE_SDK` when ads are
-  enabled, plus the demo pair for buy-out; missing items come back as `GAME_VERSION_QA_ERROR`
+- submission is gated by the manual online QA in the developer console (`qa.checks`): `SAVE_OPTION`
+  (Options saved), `SAVE_SDK` when ads are enabled (Side columns SDK detection), plus the demo pair
+  for buy-out; when items are missing (or `publish_game` answers `GAME_VERSION_QA_ERROR`), the agent
+  must output the hand-off info card + link
+  `https://developer.jogos.com/qa?gid={gid}&version=V1.0.0&project=reserveProject&tid={tid}` —
+  walkthrough: [docs/online-qa.md](docs/online-qa.md)
 - `isAiGame` on `create_game` is developer-set (`1` = AI game): purely a game type marker for
   platform categorization, no other behavior attached
 - **optional modules in `save_game_settings` stay off by default**: within `save_game_settings`, only
@@ -423,6 +436,7 @@ change them unless the user explicitly asks.
 Setup, verified response shapes, status codes and the open questions for the platform:
 [docs/publish-mcp.md](docs/publish-mcp.md).
 Agent-facing procedure: [.agents/skills/jogos-publish/SKILL.md](.agents/skills/jogos-publish/SKILL.md)
+· online QA: [.agents/skills/jogos-online-qa/SKILL.md](.agents/skills/jogos-online-qa/SKILL.md)
 · cover art: [.agents/skills/jogos-cover-art/SKILL.md](.agents/skills/jogos-cover-art/SKILL.md).
 
 ---

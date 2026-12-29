@@ -17,7 +17,9 @@ using its material must follow these rules.
    - Unity WebGL → `.agents/skills/jogos-unity-integration/SKILL.md` + `examples/unity-demo/` docs
 4. For concrete code, read the matching project under `examples/`. Never invent APIs.
 5. If the task is about **publishing to the store** (draft, build address, review status), read
-   `.agents/skills/jogos-publish/SKILL.md` and `docs/publish-mcp.md`. For store cover art (generate
+   `.agents/skills/jogos-publish/SKILL.md` and `docs/publish-mcp.md`. For the **manual online QA
+   gate** (`qa.checks` missing, `GAME_VERSION_QA_ERROR`, `Preview with QATool`), read
+   `.agents/skills/jogos-online-qa/SKILL.md` and `docs/online-qa.md`. For store cover art (generate
    or compress cover images), read `.agents/skills/jogos-cover-art/SKILL.md`.
 
 ## Hard constraints
@@ -39,6 +41,11 @@ using its material must follow these rules.
   updating an existing game (for example, the user only provides a zip or a project directory), do
   **not** guess — ask the user first; this decides whether the setup confirmations apply and whether
   existing settings must be kept.
+- **Never stop silently at the online QA gate.** After the MCP flow reaches the manual QA gate
+  (missing `qa.checks`, or `publish_game` returning `GAME_VERSION_QA_ERROR`), output the online-QA
+  hand-off info card and the direct console link from `docs/online-qa.md`
+  (`https://developer.jogos.com/qa?gid={gid}&version=V1.0.0&project=reserveProject&tid={tid}`, with
+  `gid` = game `gameId` and `tid` = developer `userId` from `whoami` / `get_user_info`; never guess).
 - **Confirm user-owned values before external side effects (new games or explicit changes).** Ask for
   `isAiGame`, the ads decision and the target game/build before `create_game`, uploads,
   `save_game_settings` and `publish_game`. For an already-published update, reuse the existing settings

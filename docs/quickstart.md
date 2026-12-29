@@ -209,7 +209,9 @@ Then walk through [`acceptance.md`](acceptance.md) manually.
 
 ## G. Deployment
 
-- Developer console → Upload game → choose SDK version/orientation → QA preview
+- Developer console → Upload game → choose SDK version/orientation → QA preview (manual online QA:
+  `Preview with QATool` → Options Save → Side columns Save → Submit; first-submission walkthrough:
+  [online-qa.md](online-qa.md))
 - Before submitting, make sure "how the game saves progress" selects **the Jogos SDK data module**
   (otherwise cloud save is disabled)
 - Ads are intentionally disabled in the QA preview environment; this is expected

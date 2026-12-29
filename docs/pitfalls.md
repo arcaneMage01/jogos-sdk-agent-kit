@@ -256,7 +256,7 @@ document.addEventListener('contextmenu', e => e.preventDefault());
 **Symptom**: "ads" work locally but not in production, or the QA environment shows no ads at all.
 **Cause**: localhost uses simulated ads; the QA preview environment **intentionally disables ads** before launch.
 **Fix**: verify ad behavior only through the developer console QA tool or the real delivery path;
-locally only verify the flow and callbacks.
+locally only verify the flow and callbacks. The QA tool walkthrough is in [online-qa.md](online-qa.md).
 
 ### 28. Pause/resume not paired
 

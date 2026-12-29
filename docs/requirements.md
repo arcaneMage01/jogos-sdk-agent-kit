@@ -139,7 +139,8 @@ booted) makes the funnel serial (engine first, SDK afterwards) and is not accept
 
 1. Create the game in the developer console; fill in info/cover/video
 2. Upload the build zip
-3. Self-test in the QA preview environment (ads disabled)
+3. Manual online QA in the QA preview environment (ads disabled) — first-submission walkthrough:
+   [online-qa.md](online-qa.md)
 4. Submit for review
 5. Updates usually process within 24 hours and reach players after cache refresh
 
