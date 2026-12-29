@@ -51,7 +51,9 @@ server; when enabled, the game must integrate the
 - The build is a web build that already loads the Jogos SDK and passes the acceptance checks.
 - You have the build as a **`.zip`** (default 500MB limit).
 - You have covers: `jpg` / `jpeg` / `png`, ≤ 2MB each, **one landscape 1920×1080 plus one square
-  800×800** (both required), and a promo **mp4 ≤ 50MB**.
+  800×800** (both required), generated with [`jogos-cover-art`](../jogos-cover-art/SKILL.md)
+  (**JPG/JPEG recommended**) and compressed with `python tools/compress_covers.py`, and a promo
+  **mp4 ≤ 50MB**.
 - The self-test gate can be satisfied: retail settings saved on the console self-test page
   (`SAVE_SDK` too when the game serves ads; buy-out games also save the demo pair).
 
@@ -114,7 +116,9 @@ Never invent IDs; the catalog is server-side and changes.
 ## 3. Upload covers and the promo video
 
 Covers: **one landscape 1920×1080 + one square 800×800**, each ≤ 2MB, `jpg` / `jpeg` / `png`, landscape
-first. Without `gameId`, the tool returns a one-time upload URL:
+first. Generate them with the [`jogos-cover-art`](../jogos-cover-art/SKILL.md) skill (**JPG/JPEG
+recommended**) and compress them with `python tools/compress_covers.py <files-or-dir> -o <out-dir>`.
+Without `gameId`, the tool returns a one-time upload URL:
 
 ```json
 { "uploadUrl": "<ticket>", "method": "POST", "field": "file", "expiresIn": 900,

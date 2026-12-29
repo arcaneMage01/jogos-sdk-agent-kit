@@ -17,7 +17,8 @@ using its material must follow these rules.
    - Unity WebGL → `.agents/skills/jogos-unity-integration/SKILL.md` + `examples/unity-demo/` docs
 4. For concrete code, read the matching project under `examples/`. Never invent APIs.
 5. If the task is about **publishing to the store** (draft, build address, review status), read
-   `.agents/skills/jogos-publish/SKILL.md` and `docs/publish-mcp.md`.
+   `.agents/skills/jogos-publish/SKILL.md` and `docs/publish-mcp.md`. For store cover art (generate
+   or compress cover images), read `.agents/skills/jogos-cover-art/SKILL.md`.
 
 ## Hard constraints
 

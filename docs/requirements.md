@@ -143,6 +143,11 @@ booted) makes the funnel serial (engine first, SDK afterwards) and is not accept
 4. Submit for review
 5. Updates usually process within 24 hours and reach players after cache refresh
 
+Cover assets: `upload_cover` requires a landscape 1920×1080 and a square 800×800 (`jpg` / `jpeg` /
+`png`, ≤ 2MB each, landscape first). Generate them with the
+[`jogos-cover-art` skill](../.agents/skills/jogos-cover-art/SKILL.md) (**JPG/JPEG recommended**) and
+compress oversized files with `python tools/compress_covers.py <files-or-dir> -o <out-dir>`.
+
 ## 6. Common misconceptions
 
 | Misconception | Reality |

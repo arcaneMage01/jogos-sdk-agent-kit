@@ -236,7 +236,7 @@ flowchart TD
     GATE -->|"FAIL"| FIX["Fix the build and re-run"]
     FIX --> GATE
     GATE -->|"PASS"| ZIP["Web build as .zip<br/>first bundle PC 50MB / mobile 25MB, total 500MB"]
-    ZIP --> ART["Assets: covers 1920x1080 + 800x800, each max 2MB<br/>promo mp4 max 50MB, English name chosen"]
+    ZIP --> ART["Assets: covers 1920x1080 + 800x800 via jogos-cover-art, each max 2MB<br/>promo mp4 max 50MB, English name chosen"]
     ART --> NAME{"check_game_name"}
     NAME -->|"DUPLICATE"| RN["Ask the user for another English name"]
     RN --> NAME
@@ -387,6 +387,11 @@ get_guidelines → list_catalog → check_game_name → upload_cover → create_
               → upload_game_package → get_publish_status (qa) → publish_game
 ```
 
+Cover assets: generate with the
+[`jogos-cover-art` skill](.agents/skills/jogos-cover-art/SKILL.md) — landscape 16:9 1920×1080 and
+square 1:1 800×800 are required (landscape first, **JPG/JPEG recommended**, each ≤ 2MB). Compress
+generated covers with `python tools/compress_covers.py <files-or-dir> -o <out-dir>`.
+
 Seven things to know before you start:
 
 - **confirm ads with the user first (never guess)**: ask before changing code and before
@@ -417,12 +422,14 @@ change them unless the user explicitly asks.
 
 Setup, verified response shapes, status codes and the open questions for the platform:
 [docs/publish-mcp.md](docs/publish-mcp.md).
-Agent-facing procedure: [.agents/skills/jogos-publish/SKILL.md](.agents/skills/jogos-publish/SKILL.md).
+Agent-facing procedure: [.agents/skills/jogos-publish/SKILL.md](.agents/skills/jogos-publish/SKILL.md)
+· cover art: [.agents/skills/jogos-cover-art/SKILL.md](.agents/skills/jogos-cover-art/SKILL.md).
 
 ---
 
 ## Platform requirements (summary)
 
+- Store covers: landscape 1920×1080 + square 800×800, **JPG/JPEG recommended**, each ≤ 2MB
 - **Every game must integrate the Jogos SDK** — ads are optional but must be confirmed by the user
   for new integrations (never guessed): `isAdService` is enabled only when ads were confirmed, never
   assumed; an already-published update keeps its existing settings

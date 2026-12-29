@@ -229,7 +229,7 @@ flowchart TD
     GATE -->|"失败"| FIX["修复构建并重跑"]
     FIX --> GATE
     GATE -->|"通过"| ZIP["打包成 .zip<br/>首包 PC 50MB / 移动 25MB，总计 500MB"]
-    ZIP --> ART["物料：封面 1920x1080 + 800x800，单张上限 2MB<br/>宣传 mp4 上限 50MB，并定好英文名"]
+    ZIP --> ART["物料：封面 1920x1080 + 800x800（用 jogos-cover-art），单张上限 2MB<br/>宣传 mp4 上限 50MB，并定好英文名"]
     ART --> NAME{"check_game_name 查重"}
     NAME -->|"DUPLICATE 重名"| RN["让用户换一个英文名"]
     RN --> NAME
@@ -369,6 +369,10 @@ get_guidelines → list_catalog → check_game_name → upload_cover → create_
               → upload_game_package → get_publish_status (qa) → publish_game
 ```
 
+封面素材：使用 [`jogos-cover-art` skill](.agents/skills/jogos-cover-art/SKILL.md) 生成——横版 16:9
+1920×1080 与方形 1:1 800×800 为必需（横版在前，建议 **JPG/JPEG**，单张 ≤ 2MB）。生成后用
+`python tools/compress_covers.py <files-or-dir> -o <out-dir>` 压缩。
+
 开始前需要知道七件事：
 
 - **先向用户确认是否接入广告（禁止盲猜）**：改动代码前和 `save_game_settings` 前都要问；无论接不接
@@ -392,12 +396,14 @@ get_guidelines → list_catalog → check_game_name → upload_cover → create_
 
 安装配置、已验证的响应结构、状态码，以及留给平台的待确认问题：
 [docs/publish-mcp.md](docs/publish-mcp.md)。
-面向 agent 的流程：[.agents/skills/jogos-publish/SKILL.md](.agents/skills/jogos-publish/SKILL.md)。
+面向 agent 的流程：[.agents/skills/jogos-publish/SKILL.md](.agents/skills/jogos-publish/SKILL.md)；
+封面素材：[.agents/skills/jogos-cover-art/SKILL.md](.agents/skills/jogos-cover-art/SKILL.md)。
 
 ---
 
 ## 平台要求（摘要）
 
+- 商店封面：横版 1920×1080 + 方形 800×800，建议 **JPG/JPEG**，单张 ≤ 2MB
 - **所有游戏都必须接入 Jogos SDK**——是否接入广告可选项，但新接入必须向用户确认（禁止盲猜）：只有用户
   确认接入广告时才开启 `isAdService`，禁止自行假定；已上线更新保持现有设置
 - 广告只能通过 Jogos SDK 请求；**禁止使用任何第三方广告 SDK**

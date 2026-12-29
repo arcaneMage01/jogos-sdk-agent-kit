@@ -168,7 +168,10 @@ platform/engine/version belong to step 2 (`save_game_settings`). Skipping step 2
 ### 3.1 Upload covers and the promo video
 
 `upload_cover` must receive **both** a landscape `1920x1080` and a square `800x800` image; each
-≤ 2MB, `jpg` / `jpeg` / `png` only, order is landscape first, then square.
+≤ 2MB, `jpg` / `jpeg` / `png` only, order is landscape first, then square. Generate them with the
+[`jogos-cover-art` skill](../.agents/skills/jogos-cover-art/SKILL.md) (**JPG/JPEG recommended**) and
+compress them with `python tools/compress_covers.py <files-or-dir> -o <out-dir>`. The optional 9:16
+portrait (1080×1920) is not part of `upload_cover`.
 
 ```jsonc
 // A. Direct: base64 payloads, saved immediately, returns the coverImage string
