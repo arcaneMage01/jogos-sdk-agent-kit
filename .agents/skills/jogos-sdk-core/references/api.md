@@ -143,7 +143,6 @@ interface UserInfo {
 ```ts
 ad.requestAd(type: 'rewarded' | 'midgame', callbacks: RequestAdCallbacks): void
 ad.getRewardAdCount(): Promise<number>
-ad.hasAdblock(): Promise<boolean>
 ```
 
 ```ts

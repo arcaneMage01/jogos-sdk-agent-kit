@@ -334,8 +334,8 @@ non-DllImport `mergeInto` entries (such as `JogosSDK_wait` when called only from
 
 ### 35. 💥 Unity `SendMessage` from `.jslib` throws `MissingMethodException` on `int` callbacks
 
-**Symptom**: `JSLibCallback_HasAdblock(int result)` (or `JSLibCallback_GetRewardAdCount(int count)`)
-logs `MissingMethodException: Method '...JSLibCallback_HasAdblock' not found` even though the method
+**Symptom**: `JSLibCallback_GetRewardAdCount(int count)` logs
+`MissingMethodException: Method '...JSLibCallback_GetRewardAdCount' not found` even though the method
 exists on the `JogosSDKSingleton` component.
 **Cause**: Unity WebGL's `SendMessage` JS bridge (in `framework.js`) dispatches by JS `typeof`:
 `string` goes to `_SendMessageString` (matches only `string`/parameterless methods), whereas a JS
@@ -344,7 +344,7 @@ to strings with `'' + payload` therefore breaks `int` callbacks.
 **Fix**: in `sendToUnity`, pass booleans as JS numbers (`payload ? 1 : 0`) and numbers unchanged
 (`typeof payload === 'number' ? payload`), and only stringify objects (`JSON.stringify`) and strings.
 Verified in a real Unity 2021 WebGL build via Playwright: passing `"1"` threw `MissingMethodException`,
-passing `1` (number) invoked `JSLibCallback_HasAdblock(int)` with zero errors.
+passing `1` (number) invoked the `int` callback with zero errors.
 
 
 ### 36. ⚠️ Startup `2 FS.syncfs operations in flight` and rare `null function` on first-run IndexedDB mount

@@ -106,7 +106,7 @@ await JogosBridge.loadingEnd();           // required: when the player can act
 |---|---|---|
 | `game` | loading/pause/happy time/ranking/achievements/share/invite | `loadingStart` `loadingEnd` `pause` `continuePlay` `happytime` `commitRankingData` `openRankingDialog` `commitAchievementsData` `openAchievementsDialog` `exchangePrizes` `share` |
 | `user` | Signed-in user | `getUser` `getUserToken` `getPublicKey` |
-| `ad` | Video ads | `requestAd('rewarded'\|'midgame', callbacks)` `getRewardAdCount` `hasAdblock` |
+| `ad` | Video ads | `requestAd('rewarded'\|'midgame', callbacks)` `getRewardAdCount` |
 | `banner` | Banners | `requestBanner(id, style)` `clearBanner(id)` `clearAllBanners` |
 | `payment` | IAP / buy-out | `buyGoods` `buyOut` `getOrderDetail` `getOrderList` `deliverGoods` `subscribeOrderPaid` |
 | `gameItem` | Items | `getUserGameItems` `addGameItem` `subtractGameItem` `openBuyGameItemsDialog` `subscribeGameItemChange` |

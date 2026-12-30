@@ -332,7 +332,7 @@ def main():
             if "payload ? 1 : 0" not in js:
                 report.add("WARN", "Unity jslib boolean callback",
                            "sendToUnity must convert booleans to JS numbers (payload ? 1 : 0); "
-                           "string '1'/'0' throws MissingMethodException on JSLibCallback_HasAdblock(int)")
+                           "string '1'/'0' throws MissingMethodException on int callbacks")
 
     if is_unity_project:
         ps_asset = os.path.join(abs_target, "ProjectSettings", "ProjectSettings.asset")

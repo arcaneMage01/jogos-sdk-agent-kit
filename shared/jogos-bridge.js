@@ -287,8 +287,7 @@
             setTimeout(function () { if (cb.onfinished) cb.onfinished(); }, 900);
           }, 50);
         },
-        getRewardAdCount: function () { return ok(50); },
-        hasAdblock: function () { return ok(false); }
+        getRewardAdCount: function () { return ok(50); }
       },
       banner: {
         requestBanner: function (id, style) {
@@ -570,7 +569,6 @@
     },
 
     getRewardAdCount: function () { return sdk ? sdk.ad.getRewardAdCount() : Promise.resolve(0); },
-    hasAdblock: function () { return sdk ? sdk.ad.hasAdblock() : Promise.resolve(false); },
 
     // ---------------------------------------------------------- banner
 

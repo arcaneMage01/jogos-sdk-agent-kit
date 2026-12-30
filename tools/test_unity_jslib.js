@@ -94,7 +94,6 @@ runtimeCtx.window.JOGOS_SDK_INIT_PROMISE = Promise.resolve({ gameId: 1, deviceTy
 runtimeCtx.window.JOGOS_SDK = new Proxy({}, {
   get(t, prop) {
     if (prop === 'ad') return {
-      hasAdblock: () => Promise.resolve(true),
       requestAd: (type, cb) => Promise.resolve(),
       getRewardAdCount: () => Promise.resolve(0),
     };
@@ -115,34 +114,26 @@ assert(typeof runtimeCtx._JogosSDK_IsEnabled === 'function', '_JogosSDK_IsEnable
 assert(typeof runtimeCtx.jogosWait === 'function', 'jogosWait emitted');
 assert(runtimeCtx._JogosSDK_IsEnabled() === 1, '_JogosSDK_IsEnabled() === 1');
 
-// HasAdblock -> boolean converted to '1'
+// Init -> resolves system info object
 messages.length = 0;
-runtimeCtx._JogosSDK_HasAdblock();
+runtimeCtx.window.JOGOS_SDK_INIT_PROMISE = Promise.resolve({ gameId: 1, deviceType: 'pc' });
+runtimeCtx._JogosSDK_Init();
 setTimeout(() => {
-  const m = messages.find(x => x[1] === 'JSLibCallback_HasAdblock');
-  assert(!!m && m[2] === 1, 'HasAdblock(true) sends number 1 (got ' + JSON.stringify(m) + ')');
+  const initMsg = messages.find(x => x[1] === 'JSLibCallback_Init');
+  assert(!!initMsg && typeof initMsg[2] === 'string' && initMsg[2].indexOf('gameId') >= 0, 'Init sends JSLibCallback_Init JSON');
 
-  // Init -> resolves system info object
-  messages.length = 0;
-  runtimeCtx.window.JOGOS_SDK_INIT_PROMISE = Promise.resolve({ gameId: 1, deviceType: 'pc' });
-  runtimeCtx._JogosSDK_Init();
-  setTimeout(() => {
-    const initMsg = messages.find(x => x[1] === 'JSLibCallback_Init');
-    assert(!!initMsg && typeof initMsg[2] === 'string' && initMsg[2].indexOf('gameId') >= 0, 'Init sends JSLibCallback_Init JSON');
-
-    // Sweep all DllImport roots for ReferenceError
-    const refErrors = [];
-    for (const r of roots) {
-      try {
-        if (r === 'JogosSDK_wait') continue; // JS-internal promise helper, not called directly
-        if (r === 'JogosSDK_load') { runtimeCtx['_' + r](); continue; }
-        runtimeCtx['_' + r](0, 0, '{}', 1, 1);
-      } catch (e) {
-        refErrors.push(r + ': ' + e.message);
-      }
+  // Sweep all DllImport roots for ReferenceError
+  const refErrors = [];
+  for (const r of roots) {
+    try {
+      if (r === 'JogosSDK_wait') continue; // JS-internal promise helper, not called directly
+      if (r === 'JogosSDK_load') { runtimeCtx['_' + r](); continue; }
+      runtimeCtx['_' + r](0, 0, '{}', 1, 1);
+    } catch (e) {
+      refErrors.push(r + ': ' + e.message);
     }
-    setTimeout(() => {
-      assert(refErrors.length === 0, 'Zero synchronous errors across all roots' + (refErrors.length ? ' -> ' + refErrors.join('; ') : ''));
-    }, 100);
-  }, 50);
+  }
+  setTimeout(() => {
+    assert(refErrors.length === 0, 'Zero synchronous errors across all roots' + (refErrors.length ? ' -> ' + refErrors.join('; ') : ''));
+  }, 100);
 }, 50);

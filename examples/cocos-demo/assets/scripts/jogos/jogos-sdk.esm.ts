@@ -540,15 +540,6 @@ export default {
     getRewardAdCount(): Promise<number> {
       return load.then((sdk) => sdk.ad.getRewardAdCount());
     },
-
-    /**
-     * Checks whether the player has an ad blocker
-     *
-     * @returns Promise<true>: blocked  Promise<false>: not blocked
-     */
-    hasAdblock(): Promise<boolean> {
-      return load.then((sdk) => sdk.ad.hasAdblock());
-    },
   },
 
   /**

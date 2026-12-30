@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
@@ -18,59 +18,7 @@ namespace JogosGames.Engine.SDK
         public void Init(JogosSDK JogosSDK)
         {
             _JogosSDK = JogosSDK;
-
-            if (Application.isEditor)
-            {
-                SetAdblockDetectionStatus(false);
-            }
-            else
-            {
-                JogosSDK_HasAdblock();
-            }
         }
-
-        #region Adblock
-
-        private bool? _HasAdblock;
-        private readonly List<Action<bool>> _AdblockCallbacks = new List<Action<bool>>();
-
-        /// <summary>
-        /// HasAdblock
-        /// </summary>
-        /// <param name="callback"></param>
-        public void HasAdblock(Action<bool> callback)
-        {
-            if (_HasAdblock.HasValue)
-            {
-                callback?.Invoke(_HasAdblock.Value);
-            }
-            else
-            {
-                _AdblockCallbacks.Add(callback);
-                JogosSDK_HasAdblock();
-            }
-        }
-
-        private void SetAdblockDetectionStatus(bool detected)
-        {
-            _HasAdblock = detected;
-            _AdblockCallbacks.ForEach(a => a?.Invoke(detected));
-            _AdblockCallbacks.Clear();
-        }
-
-        public void JSLibCallback_HasAdblockError(string msg)
-        {
-            _JogosSDK.DebugLog("JSLibCallback_HasAdblock error:" + msg);
-        }
-
-        public void JSLibCallback_HasAdblock(int result)
-        {
-            var detected = result == 1;
-            _JogosSDK.DebugLog($"Adblock present: {result} = {detected}, calling {_AdblockCallbacks.Count} callbacks");
-            SetAdblockDetectionStatus(detected);
-        }
-
-        #endregion
 
         #region RequestAd
 
@@ -256,14 +204,9 @@ namespace JogosGames.Engine.SDK
         private static extern void JogosSDK_RequestAd(string adType);
 
         [DllImport("__Internal")]
-        private static extern void JogosSDK_HasAdblock();
-
-        [DllImport("__Internal")]
         private static extern void JogosSDK_GetRewardAdCount();
 #else
         private void JogosSDK_RequestAd(string adType) { }
-
-        private void JogosSDK_HasAdblock() { }
 
         private void JogosSDK_GetRewardAdCount() { }
 #endif

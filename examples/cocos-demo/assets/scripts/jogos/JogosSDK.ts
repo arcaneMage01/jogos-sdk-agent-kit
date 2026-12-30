@@ -381,14 +381,6 @@ export class _JogosSDK {
     return this.sdk!.banner.clearAllBanners();
   }
   /**
-   * @en Whether the player has an ad blocker
-   */
-  public async hasAdblock(): Promise<boolean> {
-    await this.init();
-    return this.sdk!.ad.hasAdblock();
-  }
-
-  /**
    * @en Request Rewarded Ad 
    */
   public async requestAd(
