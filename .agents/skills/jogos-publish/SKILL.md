@@ -1,6 +1,6 @@
 ---
 name: jogos-publish
-description: Publish a finished build to the Jogos store through the Jogos MCP server - create a draft, upload the zip and covers, clear the self-test gate, submit for review and read status. Use when the task mentions publishing/uploading/submitting a game to Jogos, creating a game entry, setting category/art/tags, uploading a package or cover, GAME_VERSION_QA_ERROR, online QA / QATool hand-off, or connecting the https://www.jogos.com/api/mcp endpoint. In-game SDK integration is covered by jogos-sdk-core.
+description: Publish a finished build to the Jogos store through the Jogos MCP server - create a draft, upload the zip and covers, clear the self-test gate, submit for review and read status. Use when the task mentions publishing/uploading/submitting a game to Jogos, creating a game entry, setting category/art/tags, uploading a package or cover, GAME_VERSION_QA_ERROR, online QA / QATool hand-off, an update that adds ad integration while ad service is disabled, or connecting the https://www.jogos.com/api/mcp endpoint. In-game SDK integration is covered by jogos-sdk-core.
 ---
 
 # Publish a game through the Jogos MCP server
@@ -36,6 +36,14 @@ enabled. "No ads" only means no ad API calls, never skipping the SDK or `init` �
 already-published game, skip the ads/`isAiGame` questions and do **not** change existing settings
 (`save_game_settings`, `isAdService`, ...) unless the user explicitly asks. Reuse the existing game
 settings and target; keep the current settings and ad behavior.
+
+**Update exception — newly added ad integration (ask, never decide):** when updating an
+already-published game, if the self-test / QA detection or your own inspection finds that the
+updated build adds ad integration while the game's existing listing configuration has ad service
+disabled, you MUST explicitly ask the user whether to enable ad service — ask only, do not decide
+on your own, and do not change `isAdService` without the user's explicit confirmation. Leaving ad
+service disabled when the build uses ads causes review rejection. This is the only exception to the
+update rule above.
 
 **Do not guess create vs update:** if it is unclear whether the user wants a new game or an update to
 an existing game (for example, they only provide a zip or a project directory), ask the user first;
@@ -187,7 +195,9 @@ Tickets are one-time and short-lived: request a new one instead of retrying an e
   from the example or guess). Ads confirmed ⇒ it MUST be enabled (`true`); ads declined ⇒ it does not
   need to be enabled. SDK integration and lifecycle are mandatory either way; without ads the game is
   published as usual by MCP, makes no ad calls and earns nothing. For an already-published update,
-  keep the existing value; do not change it unless the user explicitly asks.
+  keep the existing value; do not change it unless the user explicitly asks — **except** when the
+  updated build newly adds ad integration while ad service is disabled: then explicitly ask the user
+  whether to enable ad service (ask only, never decide on your own; see §0 update exception).
 - **Optional modules are off by default; only `isAdService` needs a user confirmation.** Do not ask
   the user to confirm the other optional modules one by one. Enable the user-module option only when
   the game actually uses the item shop, friend relationships or has its own game server; enabling it
@@ -246,6 +256,12 @@ https://developer.jogos.com/qa?gid={gid}&version=V1.0.0&project=reserveProject&t
 - Do not call `publish_game` again until the developer replies that QA is submitted; then re-read
   `get_publish_status` and continue §8.
 
+**Update check — newly added ad integration:** if this is an update of an already-published game and
+the self-test / QA detection (or your inspection of the build) shows the updated build requests ads
+while the game's existing listing configuration has ad service disabled, stop and explicitly ask the
+user whether to enable ad service — ask only, never decide on your own. Leaving it disabled causes
+review rejection.
+
 ## 8. Submit
 
 Before submitting, read the current state — this matters most for a game that was submitted before:
@@ -298,7 +314,14 @@ Do not poll in a tight loop; review is asynchronous.
   must be enabled (`true`); ads declined ⇒ does not need to be enabled. SDK integration and the
   `init` → `loadingStart` → `loadingEnd` lifecycle are mandatory for every game whether or not ads are
   enabled; "no ads" never means "no SDK". For an already-published update only, skip the confirmation
-  and keep the existing settings/ad behavior unless the user explicitly asks.
+  and keep the existing settings/ad behavior unless the user explicitly asks — except when the
+  updated build newly adds ad integration while ad service is disabled: ask the user whether to
+  enable ad service.
+- **Update exception — newly added ad integration (ask, never decide).** When updating an
+  already-published game, if the self-test / QA detection or the agent finds the build adds ad
+  integration while the game's existing listing has ad service disabled, explicitly ask the user
+  whether to enable ad service; do not enable or change `isAdService` on your own. Leaving it off
+  causes review rejection.
 - **Never cover or upload anything before `check_game_name` returns `available: true`.** A duplicate
   name is rejected only at `create_game`, after the assets are already uploaded.
 - **Never call `publish_game` while the version is in review.** Read `get_publish_status` first;
@@ -318,7 +341,8 @@ Do not poll in a tight loop; review is asynchronous.
 - **Publishing is an external side effect.** Confirm the game and the target build with the user before
   `create_game`, every upload, `save_game_settings`, `save_version` and especially `publish_game`. For
   an already-published update, reuse the existing game/settings and do not change settings unless the
-  user explicitly asks.
+  user explicitly asks (except the newly added ad integration update exception above — ask the user
+  whether to enable ad service).
 - **Leave optional `save_game_settings` modules off by default; only `isAdService` is user-confirmed.**
   Never enable a module by guessing: the user-module option applies only when the game actually uses
   the item shop, friend relationships or a game-owned server, and enabling it requires integrating the

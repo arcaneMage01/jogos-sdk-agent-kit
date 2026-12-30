@@ -9,6 +9,9 @@ Walk through every item before submitting. Each row states how to test and the e
 > if ads were confirmed enabled.
 > **Already-published game (updates only):** skip the ads confirmation and keep the existing
 > settings/ad behavior; ad checks apply if the game already serves ads.
+> **Update exception — newly added ad integration:** if the updated build adds ad integration while
+> the existing listing configuration has ad service disabled, explicitly ask the user whether to
+> enable ad service — ask only, never decide on your own; leaving it off causes review rejection.
 
 ## 1. Loading lifecycle
 
@@ -128,6 +131,8 @@ Everything must be `[PASS]`; `[WARN]` items need manual review.
 - [ ] "How the game saves progress" selects **use the JogosSDK data module**
 - [ ] Manual online QA is submitted for this version (`get_publish_status().qa.checks` all pass; see
       [online-qa.md](online-qa.md))
+- [ ] For an update that adds ad integration while ad service was disabled, the user was explicitly
+      asked whether to enable ad service (ask only, never decide)
 - [ ] Leaderboard names/fields match the console configuration
 - [ ] Achievement names match the console configuration
 - [ ] Buy-out: trial/full version numbers match

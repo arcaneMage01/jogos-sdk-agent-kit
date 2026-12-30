@@ -1,6 +1,6 @@
 ---
 name: jogos-online-qa
-description: Hand off and walk the developer through the manual online QA (self-test) gate in the Jogos Developer Portal after the MCP publishing flow - output the hand-off info card with the direct QA link, then cover Options, Side columns and Submit. Use when publish_game fails with GAME_VERSION_QA_ERROR, get_publish_status().qa has missing checks (SAVE_OPTION / SAVE_SDK / SAVE_OPTION_DEMO / SAVE_SDK_DEMO), a version is blocked before review, or the user asks about QA & Controls, Preview with QATool or online QA detection. In-game SDK integration is covered by jogos-sdk-core; the MCP publish chain by jogos-publish.
+description: Hand off and walk the developer through the manual online QA (self-test) gate in the Jogos Developer Portal after the MCP publishing flow - output the hand-off info card with the direct QA link, then cover Options, Side columns and Submit. Use when publish_game fails with GAME_VERSION_QA_ERROR, get_publish_status().qa has missing checks (SAVE_OPTION / SAVE_SDK / SAVE_OPTION_DEMO / SAVE_SDK_DEMO), a version is blocked before review, an update adds ad integration while ad service is disabled, or the user asks about QA & Controls, Preview with QATool or online QA detection. In-game SDK integration is covered by jogos-sdk-core; the MCP publish chain by jogos-publish.
 ---
 
 # Online QA (manual last gate) after MCP publishing
@@ -96,6 +96,12 @@ publish_game(gameId, versionInfo) → version enters review (versionStatus = 0)
 If `GAME_VERSION_QA_ERROR` persists, read `qa.checks` / `qa.missing` and send back only the missing
 items (with the same link); do not retry blindly.
 
+**Update check — newly added ad integration:** if this is an update of an already-published game and
+the QA / Side columns detection (or your inspection of the build) shows the updated build requests
+ads while the game's existing listing configuration has ad service disabled, explicitly ask the user
+whether to enable ad service — ask only, never decide on your own; leaving it disabled causes review
+rejection.
+
 ## Hard rules
 
 - **Always output the hand-off info card + link when the QA gate is reached** — never end the flow
@@ -106,3 +112,7 @@ items (with the same link); do not retry blindly.
   it.
 - **Do not retry `publish_game` on `GAME_VERSION_QA_ERROR`** — send the online QA card instead.
 - **Keep `project=reserveProject` and `version=` consistent with the version being submitted.**
+- **Update with newly added ad integration — ask, never decide.** On an update of an already-published
+  game, if the self-test / QA detection or the agent finds the build adds ad integration while the
+  existing listing has ad service disabled, explicitly ask the user whether to enable ad service; do
+  not enable or change `isAdService` on your own. Leaving it off causes review rejection.

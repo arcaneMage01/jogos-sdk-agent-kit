@@ -8,6 +8,9 @@ Format: **symptom → cause → fix**. Items marked 💥 are frequent submission
 > **Already-published game (updates only):** skip the ads confirmation and keep the existing
 > settings/ad behavior; do not change `save_game_settings` / `isAdService` unless the user explicitly
 > asks.
+> **Update exception — newly added ad integration:** if the updated build adds ad integration while
+> the existing listing configuration has ad service disabled, explicitly ask the user whether to
+> enable ad service — ask only, never decide on your own; leaving it off causes review rejection.
 
 ***
 

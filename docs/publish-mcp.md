@@ -16,6 +16,9 @@ The SDK kit gets a game **running** on the platform SDK. This document covers th
 > ⇒ it must be enabled (`true`); ads declined ⇒ it does not need to be enabled.
 > **Already-published game (updates only):** skip those setup confirmations and keep the existing
 > settings (`save_game_settings`, `isAdService`, ...) unless the user explicitly asks to change them.
+> **Update exception — newly added ad integration:** if the updated build adds ad integration while
+> the existing listing configuration has ad service disabled, explicitly ask the user whether to
+> enable ad service — ask only, never decide on your own; leaving it off causes review rejection.
 > **Do not guess create vs update:** if it is unclear whether the user wants a new game or an update
 > (for example, they only provide a zip or a project directory), ask the user first; the answer decides
 > whether `create_game` / `save_game_settings` apply or existing settings must stay untouched.
@@ -156,6 +159,8 @@ get_publish_status        → poll until approved / rejected
 For an already-published game that is only being updated, skip the `create_game` step and the
 ads/`isAiGame` confirmations; do not change existing settings (`save_game_settings`, `isAdService`,
 ...) unless the user explicitly asks. Upload the new build and reuse the existing configuration.
+**Exception:** if the update newly adds ad integration while ad service is disabled, explicitly ask
+the user whether to enable ad service before changing it (see §3.3 and §4).
 
 The build must already integrate the Jogos SDK and complete the required lifecycle
 (`init` → `loadingStart` → `loadingEnd`), whether or not the game serves ads. The console flow is
@@ -261,7 +266,9 @@ The tool returns `chunkSize` (4MB), `partUrl` and `completeUrl`. Upload **each s
   If the user confirmed ads, it MUST be enabled (`true`); if the user declined ads, it does not need to
   be enabled. The mandatory SDK integration and `init` → `loadingStart` → `loadingEnd` lifecycle still
   apply either way. For an already-published update, keep the existing value; do not change it unless
-  the user explicitly asks.
+  the user explicitly asks. **Update exception:** if the updated build newly adds ad integration while
+  ad service is disabled, explicitly ask the user whether to enable ad service — ask only, never
+  decide on your own; leaving it off causes review rejection.
 - **Optional modules are off by default; only `isAdService` needs a user confirmation.** Do not ask
   the user to confirm the other optional modules one by one. Enable the user-module option only when
   the game actually uses the item shop, friend relationships or has its own game server; enabling it
@@ -274,6 +281,9 @@ Every game published over MCP must integrate the Jogos SDK and the required life
 serves no ads still runs, but it earns nothing. Whether the game serves ads **must be confirmed with
 the user** — never guessed. For an already-published game that is only being updated, keep the
 existing `isAdService` setting and ad behavior; do not ask or change it unless the user explicitly asks.
+**Update exception:** if the updated build adds ad integration while the existing listing has ad
+service disabled, explicitly ask the user whether to enable ad service — ask only, never decide on
+your own; leaving it off causes review rejection.
 
 To earn from ads, all conditions are required:
 
@@ -343,6 +353,12 @@ Read `code` and `passed` only. Text fields (`standard`, `name`, `how`, `versionS
 Key-pad configuration is **not** a submission condition. Over MCP the version written by
 `save_game_settings` is `V1.0.0`. The version number is bumped in the developer console when the game
 is submitted, so do not try to pass a higher version through MCP.
+
+**Update exception — newly added ad integration:** for a game update, if the self-test / QA detection
+or the agent finds the updated build adds ad integration while the game's existing listing
+configuration has ad service disabled, explicitly ask the user whether to enable ad service — ask
+only, never decide on your own, and do not change `isAdService` without the user's explicit
+confirmation. Leaving ad service disabled when the build uses ads causes review rejection.
 
 ### 4.1 Online QA is manual — hand off the info card (required)
 
@@ -440,7 +456,9 @@ Iterating on a live or once-submitted game is not the same as the first submissi
 still in review, a second `publish_game` is refused or leaves the state ambiguous. So read
 `get_publish_status(gameId)` **before** submitting and branch on `versionStatus`. When updating an
 already-published game, keep its existing settings (`save_game_settings`, `isAdService`, ...) unchanged
-unless the user explicitly asks; only upload the new build and resubmit.
+unless the user explicitly asks; only upload the new build and resubmit. **Exception:** if the new
+build adds ad integration while ad service is disabled, ask the user whether to enable ad service
+before changing it (see §3.3 and §4).
 
 | `versionStatus` | State | What to do |
 |---|---|---|
@@ -548,6 +566,7 @@ Things to be careful about when writing client code:
 |---|---|---|
 | Tools not listed yet right after authorizing | The MCP session is still starting | Wait for the connection to settle, then retry |
 | `GAME_VERSION_QA_ERROR` on `publish_game` | Self-test gate (manual online QA) not satisfied | Stop; read `qa.checks` / `qa.missing`, output the online QA info card from [`online-qa.md`](online-qa.md) with the direct QA link, and finish those console steps |
+| Game update adds ad integration while ad service was disabled | Existing listing configuration has ad service off | Explicitly ask the user whether to enable ad service — ask only, never decide; leaving it off causes review rejection |
 | `get_game().gameFileUrl == "uploading"` | Archive still being processed | Poll; do not call `save_version` or `publish_game` yet |
 | Upload URL rejected / expired | Tickets are one-time and short-lived | Request a new ticket |
 | `401` with a token present | Token expired | Re-authorize or refresh the token |

@@ -181,6 +181,12 @@ must pass the detection, otherwise, version submission for review will not be po
 > [pitfalls.md](pitfalls.md) §27). Trigger the SDK request from the game as usual so the matching
 > detection item passes.
 
+> **Update exception — newly added ad integration:** if this is an update of an already-published
+> game and the QA / Side columns detection (or your inspection of the build) shows the updated build
+> requests ads while the game's existing listing configuration has ad service disabled, stop and
+> explicitly ask the user whether to enable ad service — ask only, never decide on your own. Leaving
+> ad service disabled when the build uses ads causes review rejection.
+
 ### Step 5 — Submit the QA result
 
 Click **Submit** in the QA tool's bottom bar. This saves the QA result for the version; the
@@ -222,6 +228,7 @@ Read `code` and `passed` only; the server's text fields are localized.
 | `publish_game` → `GAME_VERSION_QA_ERROR` | A required QA item is not saved yet | Read `qa.checks` / `qa.missing`, redo that item, **Save**, **Submit** |
 | A `*` item in Side columns stays unchecked | The game never called that interface during the run | Trigger the interface in-game (for example click the ad button) and watch the SDK log at bottom-left; check the SDK integration |
 | Submission still blocked after QA | Options not saved, or the QA result was not submitted | Re-open **Options** → **Save**; **Side columns** → **Save**; then **Submit** |
+| Update build requests ads but ad service is disabled | Existing listing configuration has ad service off | Stop and ask the user whether to enable ad service — ask only, never decide; leaving it off causes review rejection |
 
 ---
 
@@ -231,5 +238,8 @@ Read `code` and `passed` only; the server's text fields are localized.
   version being submitted. Every new version repeats this step.
 - Keep the Options choices (`isAdService`, screen orientation, aspect ratios, interstitial ads)
   consistent with how the game was actually built.
+- **Updates with newly added ad integration:** if an updated build requests ads while the existing
+  listing configuration has ad service disabled, the agent must explicitly ask the user whether to
+  enable ad service — ask only, never decide on its own (see §3 Step 4).
 - After manual QA passes, the agent finishes with `publish_game`; review is asynchronous.
 - Screenshots in this guide are from the Jogos Developer Portal and show the English console UI.

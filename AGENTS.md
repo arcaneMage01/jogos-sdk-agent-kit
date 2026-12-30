@@ -8,7 +8,9 @@ using its material must follow these rules.
 1. **Confirm with the user whether the game serves ads — never guess.** SDK integration itself is
    mandatory for every published game (see constraints). Ask before changing code and before listing.
    **Exception:** for an already-published game that is only being integrated or updated, skip the
-   setup questions and keep existing settings unless the user explicitly asks (see Hard constraints).
+   setup questions and keep existing settings unless the user explicitly asks (see Hard constraints) —
+   except when the updated build newly adds ad integration while ad service is disabled: ask the user
+   whether to enable ad service (see the update exception in Hard constraints).
 2. Read `.agents/skills/jogos-sdk-core/SKILL.md` (contract, lifecycle, ads/save/banner rules).
 3. Then read the engine-specific skill:
    - Vanilla H5 / Phaser / Construct → `jogos-h5-integration`
@@ -36,7 +38,15 @@ using its material must follow these rules.
   updating, a game that is already published, skip the setup confirmations (ads, `isAiGame`, ...) and
   do **not** change any existing platform settings (`save_game_settings`, `isAdService`, ...) unless
   the user explicitly asks. Keep the game's current settings and ad behavior; the mandatory SDK
-  integration and `init` → `loadingStart` → `loadingEnd` lifecycle still apply.
+  integration and `init` → `loadingStart` → `loadingEnd` lifecycle still apply. **Exception:** if the
+  updated build newly adds ad integration while ad service is disabled, ask the user whether to
+  enable ad service instead of deciding silently (see the next bullet).
+- **Update exception — newly added ad integration (ask, never decide):** when updating an
+  already-published game, if the self-test / QA detection or the agent finds that the updated build
+  adds ad integration while the game's existing listing configuration has ad service disabled, you
+  MUST explicitly ask the user whether to enable ad service — ask only, do not decide on your own,
+  and do not change `isAdService` without the user's explicit confirmation. Leaving ad service
+  disabled when the game uses ads causes review rejection.
 - **Do not guess create vs update.** If it is unclear whether the user is creating a new game or
   updating an existing game (for example, the user only provides a zip or a project directory), do
   **not** guess — ask the user first; this decides whether the setup confirmations apply and whether
@@ -49,7 +59,9 @@ using its material must follow these rules.
 - **Confirm user-owned values before external side effects (new games or explicit changes).** Ask for
   `isAiGame`, the ads decision and the target game/build before `create_game`, uploads,
   `save_game_settings` and `publish_game`. For an already-published update, reuse the existing settings
-  and target; do not re-ask or change settings unless the user explicitly requests it. Follow
+  and target; do not re-ask or change settings unless the user explicitly requests it (except the
+  newly added ad integration update exception above — ask the user whether to enable ad service).
+  Follow
   `.agents/skills/jogos-publish/SKILL.md`: check the name first, never invent `gameFileUrl` /
   `coverImage` or put file bytes into tool arguments, and never submit while a version is in review.
 - **Do not invent APIs.** `.agents/skills/jogos-sdk-core/references/api.md` is the source of truth;

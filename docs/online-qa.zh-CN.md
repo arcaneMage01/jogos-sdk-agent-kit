@@ -172,6 +172,10 @@ must pass the detection, otherwise, version submission for review will not be po
 > QA 预览环境里广告可能不会真正填充（这是预期行为，见 [pitfalls.md](pitfalls.md) §27）。正常在游戏内
 > 触发 SDK 请求，让对应的检测项通过即可。
 
+> **更新例外——新增广告接入：** 如果这是已上线游戏的版本更新，且 QA / Side columns 检测（或检查构建）
+> 发现更新版本进行了广告接入请求，而该游戏之前的上架配置没有开启广告服务，请停止并明确询问用户是否
+> 开启广告服务——仅询问，不自行判定。构建使用了广告却未开启广告服务会导致审核被拒。
+
 ### 步骤 5 —— 提交 QA 结果
 
 点击 QA 工具底部操作栏的 **Submit**。这会把 QA 结果保存到当前版本；记录成功后，QA & Controls 页面
@@ -213,6 +217,7 @@ must pass the detection, otherwise, version submission for review will not be po
 | `publish_game` 返回 `GAME_VERSION_QA_ERROR` | 必检项尚未保存 | 读取 `qa.checks` / `qa.missing`，补做对应项，**Save** 后 **Submit** |
 | Side columns 的 `*` 项一直不通过 | 游戏运行期间没有调用对应接口 | 在游戏内触发该接口（例如点击广告按钮），观察左下角 SDK 日志；检查 SDK 接入 |
 | QA 完成后仍然无法提交 | Options 没保存，或 QA 结果没提交 | 重新打开 **Options** → **Save**；**Side columns** → **Save**；然后 **Submit** |
+| 更新版本请求广告但广告服务未开启 | 原有上架配置未开启广告服务 | 停止并询问用户是否开启广告服务——仅询问不自行判定；不开启会导致审核被拒 |
 
 ---
 
@@ -220,5 +225,7 @@ must pass the detection, otherwise, version submission for review will not be po
 
 - 在线 QA 是**手动且按版本**的：MCP 无法代做，QA 结果绑定在当前提交的版本上；每个新版本都要重新走一遍。
 - Options 里的选项（`isAdService`、屏幕方向、屏幕比例、插屏广告）必须与游戏实际实现保持一致。
+- **更新版本新增广告接入：** 如果更新版本请求广告而原上架配置未开启广告服务，agent 必须明确询问用户
+  是否开启广告服务——仅询问，不自行判定（见 §三 步骤 4）。
 - 手动 QA 通过后，agent 再调用 `publish_game` 完成提审；官方审核是异步的。
 - 本手册截图来自 Jogos Developer Portal，界面标签保持英文原文。

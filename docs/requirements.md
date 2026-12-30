@@ -9,6 +9,9 @@
 > initial ads confirmation (ads confirmed: must be enabled; ads declined: does not need to be enabled).
 > **Already-published game (updates only):** skip this confirmation and keep the existing settings
 > (`save_game_settings`, `isAdService`, ...) unless the user explicitly asks to change them.
+> **Update exception — newly added ad integration:** if the updated build adds ad integration while
+> the existing listing configuration has ad service disabled, explicitly ask the user whether to
+> enable ad service — ask only, never decide on your own; leaving it off causes review rejection.
 
 ## 1. Bundle size and compatibility
 
@@ -105,7 +108,9 @@ await JOGOS_SDK.game.loadingEnd();
 - `init` must complete before any other SDK call.
 - `loadingStart` and `loadingEnd` are both mandatory, in the order above.
 - Serving ads is optional and must be confirmed with the user (new integrations; an already-published
-  update keeps its existing settings); ad serving does not affect the mandatory SDK integration or
+  update keeps its existing settings — except when the update adds ad integration while ad service
+  is disabled: explicitly ask the user whether to enable ad service, ask only and never decide);
+  ad serving does not affect the mandatory SDK integration or
   lifecycle.
 
 **Page-first boot (all engines):** start the SDK from `index.html`, not from game code. Put
@@ -158,4 +163,4 @@ compress oversized files with `python tools/compress_covers.py <files-or-dir> -o
 | "Add a third-party ad SDK for extra revenue" | Immediate rejection with no feedback |
 | "Saves are handled by the platform" | Use a stable key and select the data module in the submission form |
 | "`loadingEnd` can be called anywhere" | Too early causes a white screen; too late skews stats — both can be judged as a broken integration |
-| "Free games without ads don't need the SDK / lifecycle" | Wrong: SDK integration and `init` → `loadingStart` → `loadingEnd` are mandatory for every game; only ad serving is optional and must be confirmed by the user, never guessed. For an already-published update, keep the existing settings and skip the question |
+| "Free games without ads don't need the SDK / lifecycle" | Wrong: SDK integration and `init` → `loadingStart` → `loadingEnd` are mandatory for every game; only ad serving is optional and must be confirmed by the user, never guessed. For an already-published update, keep the existing settings and skip the question — except when the update adds ad integration while ad service is disabled: ask the user whether to enable ad service, never decide on your own |
